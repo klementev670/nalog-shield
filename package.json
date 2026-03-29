@@ -1,0 +1,12 @@
+{
+  "name": "nalog-shield",
+  "version": "1.0.0",
+  "description": "Налоговый Щит — ИИ-аудитор для бизнеса",
+  "main": "proxy.js",
+  "scripts": {
+    "start": "node proxy.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
