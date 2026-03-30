@@ -6,7 +6,7 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<title>Налоговый Щит | ИИ для бизнеса | Ксения Пикус</title>
+<title>Налоговый Щит | Самодиагностика налоговых рисков</title>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Montserrat:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
@@ -243,6 +243,7 @@ body{font-family:'Montserrat',sans-serif;background:var(--light-bg);color:var(--
 .tb-legal-item{padding:14px;border-radius:10px;background:rgba(255,117,31,.03);border-left:3px solid var(--orange);margin-bottom:8px;font-size:12px;line-height:1.6}
 .tb-legal-item strong{color:var(--navy)}
 @media(max-width:768px){.header{padding:14px 16px;flex-direction:column;gap:6px}.header-title{font-size:20px}.nav{padding:0 8px}.nav-tab{padding:12px 12px;font-size:11px}.main{padding:16px 10px}.hero{padding:20px}.hero h2{font-size:26px}.form-grid{grid-template-columns:1fr}.check-grid{grid-template-columns:1fr}.score-display{flex-direction:column;text-align:center}.card{padding:18px}.batch-summary{grid-template-columns:1fr 1fr}.twin-grid{grid-template-columns:1fr}.inn-search{flex-direction:column}.xml-upload-grid{grid-template-columns:1fr}.arbitr-summary{grid-template-columns:1fr}.tb-metrics{grid-template-columns:1fr}.tb-compare{grid-template-columns:1fr;gap:10px}.tb-vs{display:none}}
+@media(max-width:768px){#twin-summary-grid{grid-template-columns:1fr !important}}
 .fns26-row{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;font-size:12px;background:#fff;border:1px solid rgba(46,64,120,.06);transition:.2s}
 .fns26-row.pass{background:rgba(34,197,94,.04);border-color:rgba(34,197,94,.15)}
 .fns26-row.fail{background:rgba(239,68,68,.04);border-color:rgba(239,68,68,.15)}
@@ -292,13 +293,13 @@ body{font-family:'Montserrat',sans-serif;background:var(--light-bg);color:var(--
 <header class="header">
   <div class="header-brand">
     <div class="header-logo">H</div>
-    <div><div class="header-title">НАЛОГОВЫЙ ЩИТ</div><div class="header-sub">ИИ-аудитор для вашего бизнеса</div></div>
+    <div><div class="header-title">НАЛОГОВЫЙ ЩИТ</div><div class="header-sub">Посмотри на свой бизнес глазами инспектора</div></div>
   </div>
   <div class="header-user" id="headerUser" style="display:none">
     <div class="user-email" id="headerEmail"></div>
     <button class="btn-logout" onclick="authLogout()">Выйти</button>
   </div>
-  <div class="header-author" id="headerAuthor">Проект <span>Ксении Пикус</span> &mdash; ИИ для бизнеса</div>
+  <div class="header-author" id="headerAuthor" style="display:none"></div>
 </header>
 
 <nav class="nav" id="mainNav">
@@ -321,7 +322,7 @@ body{font-family:'Montserrat',sans-serif;background:var(--light-bg);color:var(--
 <div id="section-twin" class="section active">
   <div class="hero">
     <h2>ЦИФРОВОЙ ДВОЙНИК КОМПАНИИ</h2>
-    <p>Модель вашей компании в данных &mdash; такая же, как в АИС &laquo;Налог-3&raquo;. Загрузите базу 1С (.dt) или введите ИНН для автоматического анализа. ФНС работает с вашим цифровым образом &mdash; контролируйте его.</p>
+    <p>Посмотрите на свой бизнес глазами налогового инспектора. Определите зоны риска и приведите их в соответствие до проверки ФНС. Введите ИНН &mdash; система покажет ваш цифровой профиль так, как его видит АИС &laquo;Налог-3&raquo;.</p>
   </div>
 
   <div class="card">
@@ -357,6 +358,47 @@ body{font-family:'Montserrat',sans-serif;background:var(--light-bg);color:var(--
   </div>
 
   <div class="result-panel" id="twin-result">
+    <!-- СВОДНАЯ ОЦЕНКА — КАК ВАС ВИДИТ ФНС -->
+    <div class="card" id="twin-summary-card" style="display:none">
+      <div class="card-title">
+        <div class="icon" style="background:linear-gradient(135deg,#1e2d54,#3d5499)">&#9878;</div>
+        КАК ВАС ВИДИТ ФНС
+        <span style="font-size:10px;color:var(--orange);font-family:Montserrat;font-weight:700;margin-left:8px;background:rgba(255,117,31,.1);padding:2px 8px;border-radius:10px">СВОДКА</span>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:12px" id="twin-summary-grid">
+        <div style="padding:24px;border-radius:14px;text-align:center;border:2px solid rgba(46,64,120,.1);background:#fff">
+          <div style="font-size:10px;font-weight:700;color:var(--gray);text-transform:uppercase;letter-spacing:1px;margin-bottom:12px">Балльная оценка ФНС 2026</div>
+          <div id="summary-fns2026-score" style="font-family:'Bebas Neue',sans-serif;font-size:52px;line-height:1;color:var(--navy)">—</div>
+          <div id="summary-fns2026-max" style="font-size:13px;color:var(--gray);margin-bottom:8px">из 53</div>
+          <div id="summary-fns2026-stage1" style="font-size:11px;font-weight:600;padding:4px 12px;border-radius:14px;display:inline-block;background:rgba(46,64,120,.08);color:var(--gray)">Этап 1: —</div>
+          <div style="font-size:10px;color:var(--gray);margin-top:10px;line-height:1.5">Приказ ФНС ЕД-7-31/1041@<br>Видна контрагентам и банкам</div>
+          <div id="summary-fns2026-risks" style="margin-top:10px;font-size:11px;text-align:left"></div>
+        </div>
+        <div style="padding:24px;border-radius:14px;text-align:center;border:2px solid rgba(46,64,120,.1);background:#fff">
+          <div style="font-size:10px;font-weight:700;color:var(--gray);text-transform:uppercase;letter-spacing:1px;margin-bottom:12px">Риск выездной проверки</div>
+          <div style="position:relative;width:100px;height:100px;margin:0 auto">
+            <div id="summary-vnp-circle" style="width:100px;height:100px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--navy);color:#fff">
+              <div id="summary-vnp-score" style="font-family:'Bebas Neue',sans-serif;font-size:36px;line-height:1">—</div>
+              <div style="font-size:10px;opacity:.7">из 100</div>
+            </div>
+          </div>
+          <div id="summary-vnp-label" style="font-size:12px;font-weight:600;margin-top:10px;color:var(--navy)">—</div>
+          <div style="font-size:10px;color:var(--gray);margin-top:6px;line-height:1.5">12 критериев ВНП<br>Приказ ФНС ММ-3-06/333@</div>
+          <div id="summary-vnp-risks" style="margin-top:10px;font-size:11px;text-align:left"></div>
+        </div>
+        <div style="padding:24px;border-radius:14px;text-align:center;border:2px solid rgba(46,64,120,.1);background:#fff">
+          <div style="font-size:10px;font-weight:700;color:var(--gray);text-transform:uppercase;letter-spacing:1px;margin-bottom:12px">Индекс фиктивности</div>
+          <div id="summary-tech-icon" style="font-size:48px;margin-bottom:4px">&#128737;</div>
+          <div id="summary-tech-label" style="font-family:'Bebas Neue',sans-serif;font-size:24px;color:var(--green)">—</div>
+          <div style="font-size:10px;color:var(--gray);margin-top:10px;line-height:1.5">Признаки «технической» компании<br>по логике АСК НДС-3</div>
+          <div id="summary-tech-risks" style="margin-top:10px;font-size:11px;text-align:left"></div>
+        </div>
+      </div>
+      <div style="text-align:center;margin-top:16px">
+        <button class="btn btn-primary btn-sm" onclick="document.getElementById('twin-general-card').scrollIntoView({behavior:'smooth'})">ПОДРОБНЫЙ АНАЛИЗ &#8595;</button>
+      </div>
+    </div>
+
     <!-- ОБЩИЕ СВЕДЕНИЯ О КОМПАНИИ (pb.nalog.ru) -->
     <div class="card" id="twin-general-card" style="display:none">
       <div class="card-title"><div class="icon">&#9878;</div> ОБЩИЕ СВЕДЕНИЯ О КОМПАНИИ <span style="font-size:11px;color:var(--gray);font-family:Montserrat;font-weight:500;margin-left:auto">Источник: pb.nalog.ru / parser-api.com</span></div>
@@ -682,7 +724,7 @@ body{font-family:'Montserrat',sans-serif;background:var(--light-bg);color:var(--
 <div id="section-scoring" class="section">
   <div class="hero">
     <h2>СКОРИНГ НАЛОГОВЫХ РИСКОВ</h2>
-    <p>Нейросеть-аудитор оценивает компанию по 20+ критериям ФНС. Анализ цепочек поставок, кадрового профиля, финансовой модели, операционной статистики.</p>
+    <p>Комплексная оценка по 12 критериям ВНП (Приказ ФНС №ММ-3-06/333@) + балльная оценка ФНС 2026 (Приказ ФНС от 05.12.2025 №ЕД-7-31/1041@, Закон от 23.07.2025 №254-ФЗ). Все критерии закреплены законодательно и применяются ФНС с 01.01.2026.</p>
   </div>
   <div id="scoring-manual">
     <!-- Скрытые поля — заполняются автоматически из Цифрового двойника -->
@@ -843,7 +885,7 @@ body{font-family:'Montserrat',sans-serif;background:var(--light-bg);color:var(--
 <div id="section-check" class="section">
   <div class="hero">
     <h2>ПРОВЕРКА КОНТРАГЕНТОВ</h2>
-    <p>Анализ контрагентов за 3 последних года. Введите ИНН &mdash; нейросеть-аудитор оценит по критериям &laquo;технической компании&raquo; АСК НДС-3. Или загрузите список для пакетной проверки.</p>
+    <p>Проверка контрагентов по критериям ФНС &mdash; проявите должную осмотрительность до заключения сделки. Введите ИНН контрагента или загрузите список для пакетной проверки. Анализ за 3 последних года.</p>
   </div>
   <div class="mode-sw">
     <button class="mode-btn active" onclick="switchMode('check','inn')">По ИНН</button>
@@ -984,7 +1026,7 @@ body{font-family:'Montserrat',sans-serif;background:var(--light-bg);color:var(--
 <div id="section-docs" class="section">
   <div class="hero">
     <h2>АНАЛИЗ ПЕРВИЧНОЙ ДОКУМЕНТАЦИИ</h2>
-    <p>Нейросеть проверяет первичку на признаки фиктивности: повторяющиеся метаданные PDF, шаблоны, акты, подписи. Загрузите выгрузку 1С (.dt) &mdash; вся первичка и данные по самозанятым подтянутся автоматически.</p>
+    <p>Проверьте первичную документацию на соответствие требованиям ФНС: метаданные PDF, шаблоны, акты, подписи. Выявите несоответствия и приведите документы в порядок до камеральной проверки.</p>
   </div>
 
   <div class="card">
@@ -1128,7 +1170,7 @@ body{font-family:'Montserrat',sans-serif;background:var(--light-bg);color:var(--
         <div style="font-size:10px;color:var(--gray)">Признаки однодневки, должная осмотрительность</div>
       </button>
       <button class="btn btn-secondary btn-sm" onclick="askLawyer('tax_optimization')" style="white-space:normal;text-align:left;padding:14px">
-        <div style="font-weight:700;margin-bottom:4px">Налоговая оптимизация</div>
+        <div style="font-weight:700;margin-bottom:4px">Налоговый комплаенс</div>
         <div style="font-size:10px;color:var(--gray)">Оптимальный режим, законные способы</div>
       </button>
       <button class="btn btn-secondary btn-sm" onclick="askLawyer('contract_risks')" style="white-space:normal;text-align:left;padding:14px">
@@ -1370,7 +1412,7 @@ body{font-family:'Montserrat',sans-serif;background:var(--light-bg);color:var(--
 
 </div>
 
-<footer class="footer">&copy; 2026 <a href="#">Ксения Пикус</a> &mdash; ИИ для бизнеса &bull; Налоговый Щит</footer>
+<footer class="footer">&copy; 2026 Налоговый Щит &mdash; самодиагностика налоговых рисков</footer>
 
 <!-- ===== JAVASCRIPT ===== -->
 <script>
@@ -1764,6 +1806,9 @@ async function fetchPBNalog(inn) {
     }
     autoSaveCompany();
     enrichPersonCompanyCounts(token);
+
+    // Обновляем сводную карточку «КАК ВАС ВИДИТ ФНС»
+    setTimeout(() => updateSummaryCard(), 500);
 
     // Если данные неполные — автоматически показываем форму дополнения
     if (!data.ogrn || !data.director) {
@@ -2747,6 +2792,69 @@ function renderTwinSummary(data) {
     <div class="twin-card"><div class="tc-label">Круглые суммы</div><div class="tc-value">${roundPct ? roundPct + '%' : '—'}</div><div class="tc-sub">${roundPct ? 'От всех операций' : 'Загрузите 1С'}</div></div>`;
 }
 
+function updateSummaryCard() {
+  const card = document.getElementById('twin-summary-card');
+  if (!card || !currentCompanyData || !currentCompanyData.inn) return;
+  card.style.display = 'block';
+
+  // 1. Балльная оценка ФНС 2026
+  try {
+    const fns = calculateFNS2026();
+    if (fns.stage1Pass !== null) {
+      document.getElementById('summary-fns2026-score').textContent = fns.stage2Score;
+      document.getElementById('summary-fns2026-max').textContent = 'из ' + fns.stage2Max;
+      const s1el = document.getElementById('summary-fns2026-stage1');
+      if (fns.stage1Pass) {
+        s1el.textContent = 'Этап 1: ПРОЙДЕН \u2713';
+        s1el.style.background = 'rgba(34,197,94,.12)'; s1el.style.color = '#16A34A';
+      } else {
+        s1el.textContent = 'Этап 1: НЕ ПРОЙДЕН \u2717';
+        s1el.style.background = 'rgba(239,68,68,.12)'; s1el.style.color = '#DC2626';
+      }
+      const scoreEl = document.getElementById('summary-fns2026-score');
+      const pct = fns.stage2Score / fns.stage2Max * 100;
+      scoreEl.style.color = pct >= 75 ? 'var(--green)' : pct >= 50 ? '#CA8A04' : 'var(--red)';
+      const failedS1 = fns.stage1Results.filter(c => !c.pass).slice(0, 2);
+      const failedS2 = fns.stage2Results.filter(c => !c.pass).slice(0, 2);
+      const topRisks = [...failedS1.map(c => c.label), ...failedS2.map(c => c.label)].slice(0, 2);
+      document.getElementById('summary-fns2026-risks').innerHTML = topRisks.map(r =>
+        '<div style="padding:4px 8px;border-radius:6px;background:rgba(239,68,68,.06);border-left:2px solid var(--red);margin-bottom:4px;color:var(--navy)">' + r + '</div>'
+      ).join('');
+    }
+  } catch(e) { console.log('[SUMMARY] FNS2026 error:', e.message); }
+
+  // 2. Risk Score ВНП
+  const twinScore = parseInt(document.getElementById('twin-score-val')?.textContent) || 0;
+  document.getElementById('summary-vnp-score').textContent = twinScore;
+  const vnpCircle = document.getElementById('summary-vnp-circle');
+  vnpCircle.style.background = twinScore <= 25 ? 'var(--green)' : twinScore <= 50 ? '#CA8A04' : twinScore <= 75 ? 'var(--orange)' : 'var(--red)';
+  const vnpLabel = document.getElementById('summary-vnp-label');
+  vnpLabel.textContent = twinScore <= 25 ? 'Низкий риск' : twinScore <= 50 ? 'Средний риск' : twinScore <= 75 ? 'Высокий риск' : 'Критический риск';
+  vnpLabel.style.color = twinScore <= 25 ? 'var(--green)' : twinScore <= 50 ? '#CA8A04' : 'var(--red)';
+
+  // 3. Индекс фиктивности
+  const cd = currentCompanyData;
+  const empCount = parseInt(cd.employeeCount) || 0;
+  const dirCount = parseInt(cd.directorCompanyCount) || 0;
+  const hasTax = (cd.taxesPaid || 0) > 0;
+  const hasIncome = (cd.income || 0) > 0;
+  const ageYears = cd.regDate ? ((Date.now() - new Date(cd.regDate.split('.').reverse().join('-')).getTime()) / (365.25*24*3600*1000)) : 99;
+  let techScore = 0; const techRisks = [];
+  if (empCount === 0) { techScore += 30; techRisks.push('Нулевая численность сотрудников'); }
+  if (dirCount >= 5) { techScore += 20; techRisks.push('Массовый руководитель (' + dirCount + ' ЮЛ)'); }
+  if (!hasTax && hasIncome) { techScore += 15; techRisks.push('Нет уплаченных налогов при наличии дохода'); }
+  if (ageYears < 1) { techScore += 15; techRisks.push('Компания менее 1 года'); }
+  if (cd.arrears > 0) { techScore += 10; techRisks.push('Задолженность по налогам'); }
+  const techIcon = document.getElementById('summary-tech-icon');
+  const techLabel = document.getElementById('summary-tech-label');
+  if (techScore <= 10) { techIcon.innerHTML = '&#128737;'; techLabel.textContent = 'НИЗКИЙ'; techLabel.style.color = 'var(--green)'; }
+  else if (techScore <= 30) { techIcon.innerHTML = '&#9888;'; techLabel.textContent = 'СРЕДНИЙ'; techLabel.style.color = '#CA8A04'; }
+  else { techIcon.innerHTML = '&#128680;'; techLabel.textContent = 'ВЫСОКИЙ'; techLabel.style.color = 'var(--red)'; }
+  document.getElementById('summary-tech-risks').innerHTML = techRisks.slice(0, 2).map(r =>
+    '<div style="padding:4px 8px;border-radius:6px;background:rgba(239,68,68,.06);border-left:2px solid var(--red);margin-bottom:4px;color:var(--navy)">' + r + '</div>'
+  ).join('') || '<div style="padding:4px 8px;border-radius:6px;background:rgba(34,197,94,.06);border-left:2px solid var(--green);color:#16A34A">Признаков фиктивности не обнаружено</div>';
+}
+
 function updateScoringWithRealData(data) {
   if (!data) return;
   const revMln = data.income ? data.income / 1000000 : 0;
@@ -2790,10 +2898,10 @@ function updateScoringWithRealData(data) {
   }
 
   displayScore('twin-circle', 'twin-score-val', 'twin-score-label', 'twin-score-desc', result.score, [
-    'Цифровой профиль стабилен. Минимальная вероятность попадания в выборку.',
-    'Есть отклонения. АИС «Налог-3» может включить в выборку.',
-    'Множественные флаги. Высокая вероятность камеральной проверки.',
-    'Критическая зона. Ваш цифровой двойник — в красной зоне АСК НДС-3.'
+    'Ваш бизнес соответствует критериям ФНС.',
+    'Есть отклонения — рекомендуем устранить до отчётности.',
+    'Множественные несоответствия — приведите в норму.',
+    'Критические отклонения — срочно приведите учёт в соответствие.'
   ]);
 }
 
@@ -3171,7 +3279,7 @@ ${(d.founders||[]).length>0?(d.founders||[]).map(f=>{const isOrg=/^(ООО|ОА�
 
 <div class="footer">
   Выписка сформирована системой «Налоговый Щит» | ${new Date().toLocaleDateString('ru-RU')} ${new Date().toLocaleTimeString('ru-RU')}<br>
-  Данные: pb.nalog.ru / ЕГРЮЛ / ФНС России | Проект Ксении Пикус — ИИ для бизнеса
+  Данные: pb.nalog.ru / ЕГРЮЛ / ФНС России | Налоговый Щит
 </div>
 
 <div style="text-align:center;margin-top:20px">
@@ -4468,12 +4576,13 @@ async function askLawyer(type) {
 4. Рекомендации по документальному оформлению
 Ссылайся на ст. 54.1 НК РФ, письма ФНС, судебную практику.`,
 
-    tax_optimization: `Дай юридические рекомендации по налоговой оптимизации для данной компании:
+    tax_optimization: `ВАЖНО: Все рекомендации должны быть направлены на ОБЕЛЕНИЕ бизнеса и приведение в соответствие с законодательством. Никаких схем минимизации налогов.
+Дай юридические рекомендации по приведению налогового учёта в соответствие для данной компании:
 1. Анализ текущей системы налогообложения (${data.taxRegime || 'не указана'})
-2. Оптимальный налоговый режим с учётом выручки и численности
-3. Законные способы оптимизации налоговой нагрузки
-4. Риски агрессивных схем оптимизации
-5. Рекомендации с учётом последних изменений НК РФ
+2. Соответствие выбранного режима масштабу бизнеса
+3. Устранение отклонений от среднеотраслевых показателей
+4. Риски несоответствия требованиям ФНС
+5. Рекомендации по приведению учёта в соответствие с НК РФ
 Ссылайся на конкретные статьи НК РФ.`,
 
     contract_risks: `Проанализируй договорные и гражданско-правовые риски компании:
@@ -6503,10 +6612,10 @@ function calculateScoring() {
   const panel = document.getElementById('scoring-result');
   panel.classList.add('visible');
   displayScore('score-circle','score-value','score-label','score-desc', result.score, [
-    'Цифровой профиль стабилен. Минимальная вероятность попадания в выборку ФНС.',
-    'Есть отклонения. Алгоритм ФНС может включить в выборку для камеральной.',
-    'Множественные флаги. Высокая вероятность камеральной проверки.',
-    'Красная зона АСК НДС-3. Срочно нужен аудит.'
+    'Ваш бизнес соответствует критериям ФНС.',
+    'Есть отклонения — рекомендуем устранить до отчётности.',
+    'Множественные несоответствия — приведите в норму.',
+    'Критические отклонения — срочно приведите учёт в соответствие.'
   ]);
 
   document.getElementById('risk-list').innerHTML = result.risks.map(r => `<div class="risk-item ${r.level}"><div class="risk-dot"></div>${r.text}</div>`).join('');
@@ -7424,7 +7533,7 @@ function showSimResults(){
   const score=Math.min(100,Math.round(total*100/maxP));
   document.getElementById('sim-content').innerHTML='<div style="text-align:center;padding:24px 0"><div style="font-family:Bebas Neue;font-size:22px;color:var(--navy)">ПРОВЕРКА ЗАВЕРШЕНА</div></div>';
   const panel=document.getElementById('sim-result');panel.classList.add('visible');
-  displayScore('sim-circle','sim-score','sim-label','sim-desc',score,['Вне зоны риска. Минимальная вероятность.','Зона внимания. Устраните риски.','Высокая вероятность проверки.','Критическая зона. Срочно нужен аудит и цифровой щит.']);
+  displayScore('sim-circle','sim-score','sim-label','sim-desc',score,['Ваш бизнес соответствует критериям ФНС.','Есть отклонения — рекомендуем устранить до отчётности.','Множественные несоответствия — приведите в норму.','Критические отклонения — срочно приведите учёт в соответствие.']);
   let h='<div class="report-section"><h4>ДЕТАЛИЗАЦИЯ</h4>';
   simAnswers.forEach(a=>{
     const lv=a.score<=3?'low':a.score<=8?'medium':'high';
@@ -7435,7 +7544,7 @@ function showSimResults(){
   h+='<div class="report-section"><h4>ПЛАН ДЕЙСТВИЙ</h4><ul>';
   h+='<li>Создайте цифрового двойника — модель данных как в АИС "Налог-3"</li>';
   if(high.length)h+='<li>Устраните критические риски в первую очередь</li>';
-  h+='<li>Внедрите нейросеть-аудитор: мониторинг цепочек НДС, ФОТ, контрагентов</li>';
+  h+='<li>Внедрите система анализа: мониторинг цепочек НДС, ФОТ, контрагентов</li>';
   h+='<li>Документируйте деловую цель каждой сделки (ст. 54.1 НК РФ)</li>';
   h+='<li>Проведите аудит первичной документации</li>';
   if(score>50)h+='<li>Сформируйте правовую аргументацию через вкладку "Защита 54.1"</li>';
@@ -8217,7 +8326,7 @@ async function viewAnalysis(docId) {
           document.getElementById('twin-score-val').textContent = data.score;
           document.getElementById('twin-score-label').textContent = data.level || '';
           displayScore('twin-circle','twin-score-val','twin-score-label','twin-score-desc', data.score, [
-            'Цифровой профиль стабилен.','Есть отклонения.','Множественные флаги.','Критическая зона.'
+            'Ваш бизнес соответствует критериям ФНС.','Есть отклонения — рекомендуем устранить до отчётности.','Множественные несоответствия — приведите в норму.','Критические отклонения — срочно приведите учёт в соответствие.'
           ]);
           document.getElementById('twin-behavior-card').style.display = 'block';
           document.getElementById('twin-score-card').style.display = 'block';
@@ -8237,7 +8346,7 @@ async function viewAnalysis(docId) {
         document.getElementById('twin-score-val').textContent = data.score || 0;
         document.getElementById('twin-score-label').textContent = data.level || '';
         displayScore('twin-circle','twin-score-val','twin-score-label','twin-score-desc', data.score || 0, [
-          'Цифровой профиль стабилен.','Есть отклонения.','Множественные флаги.','Критическая зона.'
+          'Ваш бизнес соответствует критериям ФНС.','Есть отклонения — рекомендуем устранить до отчётности.','Множественные несоответствия — приведите в норму.','Критические отклонения — срочно приведите учёт в соответствие.'
         ]);
       }
     } else if (d.type === 'scoring') {
@@ -8264,7 +8373,7 @@ async function viewAnalysis(docId) {
       panel.classList.add('visible');
       if (data.report) document.getElementById('sim-report').innerHTML = data.report;
       displayScore('sim-circle','sim-score','sim-label','sim-desc', data.score || 0, [
-        'Вне зоны риска.','Зона внимания.','Высокая вероятность.','Критическая зона.'
+        'Ваш бизнес соответствует критериям ФНС.','Есть отклонения — рекомендуем устранить до отчётности.','Множественные несоответствия — приведите в норму.','Критические отклонения — срочно приведите учёт в соответствие.'
       ]);
     }
   } catch(e) {
