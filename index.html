@@ -9,6 +9,8 @@
 <title>Налоговый Щит | Самодиагностика налоговых рисков</title>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Montserrat:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
@@ -290,6 +292,27 @@ body{font-family:'Montserrat',sans-serif;background:var(--light-bg);color:var(--
   </div>
 </div>
 
+<!-- UPGRADE MODAL -->
+<div class="auth-overlay" id="upgradeOverlay" style="display:none">
+  <div class="auth-box">
+    <div style="font-size:36px;margin-bottom:12px">&#128274;</div>
+    <h2>ПОЛНЫЙ ДОСТУП</h2>
+    <div class="auth-sub">Разблокируйте все функции «Налогового щита»</div>
+    <div style="text-align:left;font-size:13px;line-height:2;margin:16px 0">
+      &#10003; Безлимитный анализ компаний<br>
+      &#10003; PDF-отчёты с рекомендациями<br>
+      &#10003; Проверка контрагентов<br>
+      &#10003; Симулятор проверки ФНС<br>
+      &#10003; ИИ-юрист<br>
+      &#10003; НПД-аудит<br>
+      &#10003; Мониторинг изменений
+    </div>
+    <a href="https://t.me/xeniia_neuro" target="_blank" class="btn btn-primary" style="text-decoration:none;width:100%;text-align:center">ПОДКЛЮЧИТЬ — 4 990 руб./мес</a>
+    <div style="font-size:11px;color:var(--gray);margin-top:8px">Первые 7 дней — бесплатно</div>
+    <div style="margin-top:12px;cursor:pointer;font-size:12px;color:var(--gray)" onclick="document.getElementById('upgradeOverlay').style.display='none'">Позже</div>
+  </div>
+</div>
+
 <header class="header">
   <div class="header-brand">
     <div class="header-logo">H</div>
@@ -300,6 +323,7 @@ body{font-family:'Montserrat',sans-serif;background:var(--light-bg);color:var(--
     <button class="btn-logout" onclick="authLogout()">Выйти</button>
   </div>
   <div class="header-author" id="headerAuthor" style="display:none"></div>
+  <button class="btn-logout" id="headerLoginBtn" onclick="document.getElementById('authOverlay').style.display='flex'" style="display:none;background:var(--orange);border-color:var(--orange)">Войти</button>
 </header>
 
 <nav class="nav" id="mainNav">
@@ -396,6 +420,7 @@ body{font-family:'Montserrat',sans-serif;background:var(--light-bg);color:var(--
       </div>
       <div style="text-align:center;margin-top:16px">
         <button class="btn btn-primary btn-sm" onclick="document.getElementById('twin-general-card').scrollIntoView({behavior:'smooth'})">ПОДРОБНЫЙ АНАЛИЗ &#8595;</button>
+        <button class="btn btn-secondary btn-sm" onclick="generateReportPDF()" style="margin-left:8px">&#128196; СКАЧАТЬ PDF-ОТЧЁТ</button>
       </div>
     </div>
 
@@ -724,7 +749,7 @@ body{font-family:'Montserrat',sans-serif;background:var(--light-bg);color:var(--
 <div id="section-scoring" class="section">
   <div class="hero">
     <h2>СКОРИНГ НАЛОГОВЫХ РИСКОВ</h2>
-    <p>Комплексная оценка по 12 критериям ВНП (Приказ ФНС №ММ-3-06/333@) + балльная оценка ФНС 2026 (Приказ ФНС от 05.12.2025 №ЕД-7-31/1041@, Закон от 23.07.2025 №254-ФЗ). Все критерии закреплены законодательно и применяются ФНС с 01.01.2026.</p>
+    <p>Оценка вашего бизнеса по официальным критериям ФНС. Все показатели закреплены законодательно (Приказ ФНС №ММ-3-06/333@, Приказ ФНС от 05.12.2025 №ЕД-7-31/1041@).</p>
   </div>
   <div id="scoring-manual">
     <!-- Скрытые поля — заполняются автоматически из Цифрового двойника -->
@@ -740,116 +765,126 @@ body{font-family:'Montserrat',sans-serif;background:var(--light-bg);color:var(--
         <div style="font-size:12px;color:var(--gray);line-height:1.8">Перейдите на вкладку <strong>«Цифровой двойник»</strong>, введите ИНН и загрузите данные.<br>Скоринг рисков рассчитывается автоматически на основе данных из первого раздела.</div>
       </div>
     </div>
-    <div class="card">
-      <div class="card-title"><div class="icon">1</div> КРИТЕРИИ ФНС</div>
-      <p style="font-size:11px;color:var(--gray);margin-bottom:12px">12 критериев самостоятельной оценки рисков. Данные заполняются <strong>автоматически</strong> из Цифрового двойника (API + загруженная отчётность).</p>
-      <div id="scoring-fns-data" style="display:none">
-        <input type="hidden" id="s-taxpaid" value="0">
-        <input type="hidden" id="s-profit1" value="">
-        <input type="hidden" id="s-profit2" value="">
-        <input type="hidden" id="s-nds-charged" value="0">
-        <input type="hidden" id="s-nds-deductions" value="0">
-        <input type="hidden" id="s-revenue-prev" value="0">
-        <input type="hidden" id="s-expense-prev" value="0">
-        <input type="hidden" id="s-expense-cur" value="0">
-        <input type="hidden" id="s-rentab" value="">
-      </div>
-      <div id="scoring-fns-indicators" class="check-grid" style="gap:8px">
-        <div class="check-item" id="fns-ind-1" style="border-left:3px solid var(--gray);padding-left:10px;cursor:default">&#9679; Критерий 1 — Налоговая нагрузка <span style="float:right;font-size:10px;color:var(--gray)" id="fns-val-1">нет данных</span></div>
-        <div class="check-item" id="fns-ind-2" style="border-left:3px solid var(--gray);padding-left:10px;cursor:default">&#9679; Критерий 2 — Убытки 2+ лет <span style="float:right;font-size:10px;color:var(--gray)" id="fns-val-2">нет данных</span></div>
-        <div class="check-item" id="fns-ind-3" style="border-left:3px solid var(--gray);padding-left:10px;cursor:default">&#9679; Критерий 3 — Вычеты НДС <span style="float:right;font-size:10px;color:var(--gray)" id="fns-val-3">нет данных</span></div>
-        <div class="check-item" id="fns-ind-4" style="border-left:3px solid var(--gray);padding-left:10px;cursor:default">&#9679; Критерий 4 — Темп расходов vs доходов <span style="float:right;font-size:10px;color:var(--gray)" id="fns-val-4">нет данных</span></div>
-        <div class="check-item" id="fns-ind-5" style="border-left:3px solid var(--gray);padding-left:10px;cursor:default">&#9679; Критерий 5 — Зарплата <span style="float:right;font-size:10px;color:var(--gray)" id="fns-val-5">нет данных</span></div>
-        <div class="check-item" id="fns-ind-6" style="border-left:3px solid var(--gray);padding-left:10px;cursor:default">&#9679; Критерий 6 — Лимит спецрежима <span style="float:right;font-size:10px;color:var(--gray)" id="fns-val-6">нет данных</span></div>
-        <div class="check-item" id="fns-ind-7" style="border-left:3px solid var(--gray);padding-left:10px;cursor:default">&#9679; Критерий 7 — Расходы ИП <span style="float:right;font-size:10px;color:var(--gray)" id="fns-val-7">не применимо</span></div>
-        <label class="check-item"><input type="checkbox" id="s-f9"> Критерий 8 — Работа через посредников без деловой цели</label>
-        <label class="check-item"><input type="checkbox" id="s-f10"> Критерий 9 — Непредставление пояснений на требования ФНС</label>
-        <label class="check-item"><input type="checkbox" id="s-f11"> Критерий 10 — Миграция между налоговыми органами (2+ раза)</label>
-        <div class="check-item" id="fns-ind-11" style="border-left:3px solid var(--gray);padding-left:10px;cursor:default">&#9679; Критерий 11 — Рентабельность <span style="float:right;font-size:10px;color:var(--gray)" id="fns-val-11">нет данных</span></div>
-        <label class="check-item"><input type="checkbox" id="s-f12"> Критерий 12 — Контрагенты с высоким налоговым риском</label>
-      </div>
-    </div>
-    <div class="card">
-      <div class="card-title"><div class="icon">2</div> ДОПОЛНИТЕЛЬНЫЕ ФАКТОРЫ РИСКА</div>
-      <div class="check-grid">
-        <label class="check-item"><input type="checkbox" id="s-f1"> Общий бухгалтер с другими компаниями</label>
-        <label class="check-item"><input type="checkbox" id="s-f2"> Директор в нескольких фирмах</label>
-        <label class="check-item"><input type="checkbox" id="s-f3"> Массовый адрес регистрации</label>
-        <label class="check-item"><input type="checkbox" id="s-f4"> Связанные компании на УСН (дробление)</label>
-        <label class="check-item"><input type="checkbox" id="s-f5"> Были требования/камералки</label>
-        <label class="check-item"><input type="checkbox" id="s-f6"> Частая смена контрагентов (&gt;50%/год)</label>
-        <label class="check-item"><input type="checkbox" id="s-f7"> Один поставщик &gt;50% закупок</label>
-        <label class="check-item"><input type="checkbox" id="s-f8"> Нет офиса/склада/оборудования</label>
-      </div>
-    </div>
-    <!-- === БАЛЛЬНАЯ ОЦЕНКА ФНС 2026 === -->
-    <div class="card" id="fns2026-card">
-      <div class="card-title"><div class="icon" style="background:linear-gradient(135deg,#1e2d54,#3d5499)">&#9878;</div> БАЛЛЬНАЯ ОЦЕНКА ФНС 2026 <span style="font-size:10px;color:var(--orange);font-family:Montserrat;font-weight:700;margin-left:8px;background:rgba(255,117,31,.1);padding:2px 8px;border-radius:10px">ЗАКОН</span></div>
-      <div style="padding:14px;border-radius:10px;background:rgba(46,64,120,.04);border-left:3px solid var(--navy);margin-bottom:16px;font-size:11px;line-height:1.7;color:var(--gray)">
-        <strong style="color:var(--navy)">Правовое основание:</strong> Приказ ФНС от 05.12.2025 №ЕД-7-31/1041@ (Федеральный закон от 23.07.2025 №254-ФЗ). Вступил в силу <strong>01.01.2026</strong>.<br>
-        Оценка в <strong>2 этапа</strong>: 1-й — обязательные критерии (да/нет), 2-й — балльная система (макс. <strong>53 балла</strong> для ЮЛ, <strong>29 баллов</strong> для ИП). Результаты доступны контрагентам, банкам, госзакупкам.
-      </div>
-      <div style="margin-bottom:18px">
-        <div style="font-family:'Bebas Neue',sans-serif;font-size:17px;letter-spacing:1px;color:var(--navy);margin-bottom:10px;display:flex;align-items:center;gap:8px">
-          <span style="background:var(--navy);color:#fff;width:24px;height:24px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0">1</span>
-          ЭТАП 1 — ОБЯЗАТЕЛЬНЫЕ КРИТЕРИИ
-        </div>
-        <p style="font-size:11px;color:var(--gray);margin-bottom:10px">Несоответствие <strong>хотя бы одному</strong> = отрицательная оценка ФНС.</p>
-        <div id="fns2026-stage1" style="display:flex;flex-direction:column;gap:4px">
-          <div class="fns26-row" id="fns26-s1-1"><span class="fns26-dot">&#9679;</span><span class="fns26-text">1. Отсутствие недостоверных сведений в ЕГРЮЛ/ЕГРИП</span><span class="fns26-badge" id="fns26-v1-1">—</span></div>
-          <div class="fns26-row" id="fns26-s1-2"><span class="fns26-dot">&#9679;</span><span class="fns26-text">2. Отсутствие существенных расхождений по НДС</span><span class="fns26-badge" id="fns26-v1-2">—</span></div>
-          <div class="fns26-row" id="fns26-s1-3"><span class="fns26-dot">&#9679;</span><span class="fns26-text">3. Отсутствие существенной недоимки по налогам</span><span class="fns26-badge" id="fns26-v1-3">—</span></div>
-          <div class="fns26-row" id="fns26-s1-4"><span class="fns26-dot">&#9679;</span><span class="fns26-text">4. Отсутствие процедуры банкротства</span><span class="fns26-badge" id="fns26-v1-4">—</span></div>
-          <div class="fns26-row" id="fns26-s1-5"><span class="fns26-dot">&#9679;</span><span class="fns26-text">5. Отсутствие ликвидации / исключения из ЕГРЮЛ</span><span class="fns26-badge" id="fns26-v1-5">—</span></div>
-          <div class="fns26-row" id="fns26-s1-6"><span class="fns26-dot">&#9679;</span><span class="fns26-text">6. Не включён в реестр недобросовестных поставщиков</span><span class="fns26-badge" id="fns26-v1-6">—</span></div>
-          <div class="fns26-row" id="fns26-s1-7"><span class="fns26-dot">&#9679;</span><span class="fns26-text">7. Отсутствие дисквалификации руководителя</span><span class="fns26-badge" id="fns26-v1-7">—</span></div>
-          <div class="fns26-row" id="fns26-s1-8"><span class="fns26-dot">&#9679;</span><span class="fns26-text">8. Своевременное представление налоговой отчётности</span><span class="fns26-badge" id="fns26-v1-8">—</span></div>
-          <div class="fns26-row" id="fns26-s1-9"><span class="fns26-dot">&#9679;</span><span class="fns26-text">9. Отсутствие налоговых правонарушений</span><span class="fns26-badge" id="fns26-v1-9">—</span></div>
-          <div class="fns26-row" id="fns26-s1-10"><span class="fns26-dot">&#9679;</span><span class="fns26-text">10. Отсутствие признаков «технической» компании</span><span class="fns26-badge" id="fns26-v1-10">—</span></div>
-          <div class="fns26-row" id="fns26-s1-11"><span class="fns26-dot">&#9679;</span><span class="fns26-text">11. Отсутствие просрочек госконтрактов</span><span class="fns26-badge" id="fns26-v1-11">—</span></div>
-          <div class="fns26-row" id="fns26-s1-12"><span class="fns26-dot">&#9679;</span><span class="fns26-text">12. Отсутствие в реестре нелегальной занятости</span><span class="fns26-badge" id="fns26-v1-12">—</span></div>
-          <div class="fns26-row" id="fns26-s1-13"><span class="fns26-dot">&#9679;</span><span class="fns26-text">13. Отсутствие коррупционных правонарушений</span><span class="fns26-badge" id="fns26-v1-13">—</span></div>
-          <div class="fns26-row" id="fns26-s1-14"><span class="fns26-dot">&#9679;</span><span class="fns26-text">14. Доля вычетов НДС не выше среднерегионального</span><span class="fns26-badge" id="fns26-v1-14">—</span></div>
-        </div>
-        <div id="fns26-stage1-result" style="margin-top:12px;display:none"></div>
-      </div>
-      <div>
-        <div style="font-family:'Bebas Neue',sans-serif;font-size:17px;letter-spacing:1px;color:var(--navy);margin-bottom:10px;display:flex;align-items:center;gap:8px">
-          <span style="background:var(--orange);color:#fff;width:24px;height:24px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0">2</span>
-          ЭТАП 2 — БАЛЛЬНАЯ ОЦЕНКА
-        </div>
-        <p style="font-size:11px;color:var(--gray);margin-bottom:10px">Соответствие: <strong>1 балл</strong>. Несоответствие: <strong>0 баллов</strong>.</p>
-        <div id="fns2026-stage2" style="display:flex;flex-direction:column;gap:4px">
-          <div style="font-size:10px;font-weight:700;color:var(--orange);text-transform:uppercase;letter-spacing:1px;margin:8px 0 4px">Кадровые показатели</div>
-          <div class="fns26-row" id="fns26-s2-1"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Зарплата ≥ МРОТ</span><span class="fns26-pts" id="fns26-p2-1">—</span></div>
-          <div class="fns26-row" id="fns26-s2-2"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Зарплата ≥ среднеотраслевой по региону</span><span class="fns26-pts" id="fns26-p2-2">—</span></div>
-          <div class="fns26-row" id="fns26-s2-3"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Доля работников с зп ниже МРОТ ≤ 10%</span><span class="fns26-pts" id="fns26-p2-3">—</span></div>
-          <div class="fns26-row" id="fns26-s2-4"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Численность ≥ 5 чел.</span><span class="fns26-pts" id="fns26-p2-4">—</span></div>
-          <div class="fns26-row" id="fns26-s2-5"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Численность не снизилась > 20% за год</span><span class="fns26-pts" id="fns26-p2-5">—</span></div>
-          <div style="font-size:10px;font-weight:700;color:var(--orange);text-transform:uppercase;letter-spacing:1px;margin:8px 0 4px;padding-top:6px;border-top:1px solid var(--light-bg)">Налоговые показатели</div>
-          <div class="fns26-row" id="fns26-s2-6"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Налоговая нагрузка ≥ среднеотраслевой</span><span class="fns26-pts" id="fns26-p2-6">—</span></div>
-          <div class="fns26-row" id="fns26-s2-7"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Отсутствие убытков 2+ года</span><span class="fns26-pts" id="fns26-p2-7">—</span></div>
-          <div class="fns26-row" id="fns26-s2-8"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Вычеты НДС < 89%</span><span class="fns26-pts" id="fns26-p2-8">—</span></div>
-          <div class="fns26-row" id="fns26-s2-9"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Положительное сальдо ЕНС</span><span class="fns26-pts" id="fns26-p2-9">—</span></div>
-          <div class="fns26-row" id="fns26-s2-10"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Своевременная уплата налогов</span><span class="fns26-pts" id="fns26-p2-10">—</span></div>
-          <div style="font-size:10px;font-weight:700;color:var(--orange);text-transform:uppercase;letter-spacing:1px;margin:8px 0 4px;padding-top:6px;border-top:1px solid var(--light-bg)">Финансовые показатели</div>
-          <div class="fns26-row" id="fns26-s2-11"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Рентабельность в пределах среднеотраслевой (±10%)</span><span class="fns26-pts" id="fns26-p2-11">—</span></div>
-          <div class="fns26-row" id="fns26-s2-12"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Ликвидность ≥ 1.0</span><span class="fns26-pts" id="fns26-p2-12">—</span></div>
-          <div class="fns26-row" id="fns26-s2-13"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Коэффициент автономии ≥ 0.3</span><span class="fns26-pts" id="fns26-p2-13">—</span></div>
-          <div class="fns26-row" id="fns26-s2-14"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Чистые активы положительные</span><span class="fns26-pts" id="fns26-p2-14">—</span></div>
-          <div class="fns26-row" id="fns26-s2-15"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Выручка не снизилась > 30% за год</span><span class="fns26-pts" id="fns26-p2-15">—</span></div>
-          <div style="font-size:10px;font-weight:700;color:var(--orange);text-transform:uppercase;letter-spacing:1px;margin:8px 0 4px;padding-top:6px;border-top:1px solid var(--light-bg)">Комплаенс и репутация</div>
-          <div class="fns26-row" id="fns26-s2-16"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Деятельность более 3 лет</span><span class="fns26-pts" id="fns26-p2-16">—</span></div>
-          <div class="fns26-row" id="fns26-s2-17"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Нет частой смены руководства</span><span class="fns26-pts" id="fns26-p2-17">—</span></div>
-          <div class="fns26-row" id="fns26-s2-18"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Руководитель не массовый (< 5 ЮЛ)</span><span class="fns26-pts" id="fns26-p2-18">—</span></div>
-          <div class="fns26-row" id="fns26-s2-19"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Адрес не массовый</span><span class="fns26-pts" id="fns26-p2-19">—</span></div>
-          <div class="fns26-row" id="fns26-s2-20"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Участие в ЭДО</span><span class="fns26-pts" id="fns26-p2-20">—</span></div>
-        </div>
-        <div id="fns26-stage2-result" style="margin-top:14px;display:none"></div>
-      </div>
+    <!-- Скрытые поля данных -->
+    <div id="scoring-fns-data" style="display:none">
+      <input type="hidden" id="s-taxpaid" value="0">
+      <input type="hidden" id="s-profit1" value="">
+      <input type="hidden" id="s-profit2" value="">
+      <input type="hidden" id="s-nds-charged" value="0">
+      <input type="hidden" id="s-nds-deductions" value="0">
+      <input type="hidden" id="s-revenue-prev" value="0">
+      <input type="hidden" id="s-expense-prev" value="0">
+      <input type="hidden" id="s-expense-cur" value="0">
+      <input type="hidden" id="s-rentab" value="">
     </div>
 
-    <div style="text-align:center;margin-top:8px"><button class="btn btn-primary" onclick="calculateScoring()">ПЕРЕСЧИТАТЬ СКОРИНГ</button></div>
+    <div class="card" id="fns2026-card">
+      <div class="card-title"><div class="icon" style="background:linear-gradient(135deg,#1e2d54,#3d5499)">&#9878;</div> ОЦЕНКА ПО КРИТЕРИЯМ ФНС</div>
+
+      <!-- Секция 1: 12 критериев ВНП -->
+      <details open>
+        <summary style="cursor:pointer;font-family:'Bebas Neue',sans-serif;font-size:16px;letter-spacing:1px;color:var(--navy);padding:10px 0;border-bottom:1px solid var(--light-bg)">
+          12 КРИТЕРИЕВ ВНП
+          <span style="font-size:10px;font-weight:400;font-family:Montserrat;color:var(--gray);margin-left:8px">Приказ ФНС ММ-3-06/333@</span>
+        </summary>
+        <div style="padding:12px 0;display:flex;flex-direction:column;gap:2px" id="scoring-fns-indicators">
+          <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:6px;font-size:12px;border-bottom:1px solid rgba(46,64,120,.04)" id="fns-ind-1"><span style="font-size:8px;color:var(--gray)">&#9679;</span><span style="flex:1">Критерий 1 — Налоговая нагрузка</span><span style="font-size:10px;color:var(--gray);white-space:nowrap" id="fns-val-1">нет данных</span></div>
+          <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:6px;font-size:12px;border-bottom:1px solid rgba(46,64,120,.04)" id="fns-ind-2"><span style="font-size:8px;color:var(--gray)">&#9679;</span><span style="flex:1">Критерий 2 — Убытки 2+ лет</span><span style="font-size:10px;color:var(--gray);white-space:nowrap" id="fns-val-2">нет данных</span></div>
+          <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:6px;font-size:12px;border-bottom:1px solid rgba(46,64,120,.04)" id="fns-ind-3"><span style="font-size:8px;color:var(--gray)">&#9679;</span><span style="flex:1">Критерий 3 — Вычеты НДС</span><span style="font-size:10px;color:var(--gray);white-space:nowrap" id="fns-val-3">нет данных</span></div>
+          <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:6px;font-size:12px;border-bottom:1px solid rgba(46,64,120,.04)" id="fns-ind-4"><span style="font-size:8px;color:var(--gray)">&#9679;</span><span style="flex:1">Критерий 4 — Темп расходов vs доходов</span><span style="font-size:10px;color:var(--gray);white-space:nowrap" id="fns-val-4">нет данных</span></div>
+          <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:6px;font-size:12px;border-bottom:1px solid rgba(46,64,120,.04)" id="fns-ind-5"><span style="font-size:8px;color:var(--gray)">&#9679;</span><span style="flex:1">Критерий 5 — Зарплата</span><span style="font-size:10px;color:var(--gray);white-space:nowrap" id="fns-val-5">нет данных</span></div>
+          <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:6px;font-size:12px;border-bottom:1px solid rgba(46,64,120,.04)" id="fns-ind-6"><span style="font-size:8px;color:var(--gray)">&#9679;</span><span style="flex:1">Критерий 6 — Лимит спецрежима</span><span style="font-size:10px;color:var(--gray);white-space:nowrap" id="fns-val-6">нет данных</span></div>
+          <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:6px;font-size:12px;border-bottom:1px solid rgba(46,64,120,.04)" id="fns-ind-7"><span style="font-size:8px;color:var(--gray)">&#9679;</span><span style="flex:1">Критерий 7 — Расходы ИП</span><span style="font-size:10px;color:var(--gray);white-space:nowrap" id="fns-val-7">не применимо</span></div>
+          <label style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:6px;font-size:12px;border-bottom:1px solid rgba(46,64,120,.04);cursor:pointer"><input type="checkbox" id="s-f9" style="accent-color:var(--orange);width:14px;height:14px;flex-shrink:0"><span style="flex:1">Критерий 8 — Работа через посредников без деловой цели</span></label>
+          <label style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:6px;font-size:12px;border-bottom:1px solid rgba(46,64,120,.04);cursor:pointer"><input type="checkbox" id="s-f10" style="accent-color:var(--orange);width:14px;height:14px;flex-shrink:0"><span style="flex:1">Критерий 9 — Непредставление пояснений на требования ФНС</span></label>
+          <label style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:6px;font-size:12px;border-bottom:1px solid rgba(46,64,120,.04);cursor:pointer"><input type="checkbox" id="s-f11" style="accent-color:var(--orange);width:14px;height:14px;flex-shrink:0"><span style="flex:1">Критерий 10 — Миграция между налоговыми органами (2+ раза)</span></label>
+          <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:6px;font-size:12px;border-bottom:1px solid rgba(46,64,120,.04)" id="fns-ind-11"><span style="font-size:8px;color:var(--gray)">&#9679;</span><span style="flex:1">Критерий 11 — Рентабельность</span><span style="font-size:10px;color:var(--gray);white-space:nowrap" id="fns-val-11">нет данных</span></div>
+          <label style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:6px;font-size:12px;cursor:pointer"><input type="checkbox" id="s-f12" style="accent-color:var(--orange);width:14px;height:14px;flex-shrink:0"><span style="flex:1">Критерий 12 — Контрагенты с высоким налоговым риском</span></label>
+        </div>
+        <div style="font-size:10px;color:var(--gray);padding:4px 0">Приказ ФНС от 30.05.2007 №ММ-3-06/333@ «Концепция системы планирования ВНП»</div>
+      </details>
+
+      <!-- Секция 2: Балльная оценка ФНС 2026 -->
+      <details>
+        <summary style="cursor:pointer;font-family:'Bebas Neue',sans-serif;font-size:16px;letter-spacing:1px;color:var(--navy);padding:10px 0;border-bottom:1px solid var(--light-bg)">
+          БАЛЛЬНАЯ ОЦЕНКА ФНС 2026
+          <span style="font-size:10px;font-weight:400;font-family:Montserrat;color:var(--orange);margin-left:8px;background:rgba(255,117,31,.1);padding:1px 8px;border-radius:10px">ЗАКОН</span>
+        </summary>
+        <div style="padding:12px 0">
+          <div style="font-size:11px;color:var(--gray);margin-bottom:12px;line-height:1.6">Этап 1 — обязательные критерии (несоответствие хотя бы одному = отрицательная оценка). Этап 2 — балльная система (макс. 53 для ЮЛ / 29 для ИП).</div>
+          <div style="font-size:11px;font-weight:700;color:var(--navy);margin-bottom:6px">ЭТАП 1 — ОБЯЗАТЕЛЬНЫЕ КРИТЕРИИ</div>
+          <div id="fns2026-stage1" style="display:flex;flex-direction:column;gap:2px;margin-bottom:10px">
+            <div class="fns26-row" id="fns26-s1-1"><span class="fns26-dot">&#9679;</span><span class="fns26-text">1. Нет недостоверных сведений в ЕГРЮЛ</span><span class="fns26-badge" id="fns26-v1-1">—</span></div>
+            <div class="fns26-row" id="fns26-s1-2"><span class="fns26-dot">&#9679;</span><span class="fns26-text">2. Нет расхождений по НДС</span><span class="fns26-badge" id="fns26-v1-2">—</span></div>
+            <div class="fns26-row" id="fns26-s1-3"><span class="fns26-dot">&#9679;</span><span class="fns26-text">3. Нет недоимки</span><span class="fns26-badge" id="fns26-v1-3">—</span></div>
+            <div class="fns26-row" id="fns26-s1-4"><span class="fns26-dot">&#9679;</span><span class="fns26-text">4. Нет банкротства</span><span class="fns26-badge" id="fns26-v1-4">—</span></div>
+            <div class="fns26-row" id="fns26-s1-5"><span class="fns26-dot">&#9679;</span><span class="fns26-text">5. Нет ликвидации</span><span class="fns26-badge" id="fns26-v1-5">—</span></div>
+            <div class="fns26-row" id="fns26-s1-6"><span class="fns26-dot">&#9679;</span><span class="fns26-text">6. Не в реестре недобросовестных поставщиков</span><span class="fns26-badge" id="fns26-v1-6">—</span></div>
+            <div class="fns26-row" id="fns26-s1-7"><span class="fns26-dot">&#9679;</span><span class="fns26-text">7. Нет дисквалификации руководителя</span><span class="fns26-badge" id="fns26-v1-7">—</span></div>
+            <div class="fns26-row" id="fns26-s1-8"><span class="fns26-dot">&#9679;</span><span class="fns26-text">8. Отчётность представляется</span><span class="fns26-badge" id="fns26-v1-8">—</span></div>
+            <div class="fns26-row" id="fns26-s1-9"><span class="fns26-dot">&#9679;</span><span class="fns26-text">9. Нет налоговых правонарушений</span><span class="fns26-badge" id="fns26-v1-9">—</span></div>
+            <div class="fns26-row" id="fns26-s1-10"><span class="fns26-dot">&#9679;</span><span class="fns26-text">10. Нет признаков «технической» компании</span><span class="fns26-badge" id="fns26-v1-10">—</span></div>
+            <div class="fns26-row" id="fns26-s1-11"><span class="fns26-dot">&#9679;</span><span class="fns26-text">11. Нет просрочек госконтрактов</span><span class="fns26-badge" id="fns26-v1-11">—</span></div>
+            <div class="fns26-row" id="fns26-s1-12"><span class="fns26-dot">&#9679;</span><span class="fns26-text">12. Не в реестре нелегальной занятости</span><span class="fns26-badge" id="fns26-v1-12">—</span></div>
+            <div class="fns26-row" id="fns26-s1-13"><span class="fns26-dot">&#9679;</span><span class="fns26-text">13. Нет коррупционных правонарушений</span><span class="fns26-badge" id="fns26-v1-13">—</span></div>
+            <div class="fns26-row" id="fns26-s1-14"><span class="fns26-dot">&#9679;</span><span class="fns26-text">14. Вычеты НДС в норме</span><span class="fns26-badge" id="fns26-v1-14">—</span></div>
+          </div>
+          <div id="fns26-stage1-result" style="display:none"></div>
+          <div style="font-size:11px;font-weight:700;color:var(--navy);margin:14px 0 6px">ЭТАП 2 — БАЛЛЬНАЯ ОЦЕНКА</div>
+          <div id="fns2026-stage2" style="display:flex;flex-direction:column;gap:2px">
+            <div style="font-size:10px;font-weight:700;color:var(--orange);text-transform:uppercase;letter-spacing:1px;margin:6px 0 2px">Кадровые</div>
+            <div class="fns26-row" id="fns26-s2-1"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Зарплата ≥ МРОТ</span><span class="fns26-pts" id="fns26-p2-1">—</span></div>
+            <div class="fns26-row" id="fns26-s2-2"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Зарплата ≥ среднеотраслевой</span><span class="fns26-pts" id="fns26-p2-2">—</span></div>
+            <div class="fns26-row" id="fns26-s2-3"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Доля зп ниже МРОТ ≤ 10%</span><span class="fns26-pts" id="fns26-p2-3">—</span></div>
+            <div class="fns26-row" id="fns26-s2-4"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Численность ≥ 5</span><span class="fns26-pts" id="fns26-p2-4">—</span></div>
+            <div class="fns26-row" id="fns26-s2-5"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Численность стабильна</span><span class="fns26-pts" id="fns26-p2-5">—</span></div>
+            <div style="font-size:10px;font-weight:700;color:var(--orange);text-transform:uppercase;letter-spacing:1px;margin:6px 0 2px">Налоговые</div>
+            <div class="fns26-row" id="fns26-s2-6"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Нагрузка ≥ среднеотраслевой</span><span class="fns26-pts" id="fns26-p2-6">—</span></div>
+            <div class="fns26-row" id="fns26-s2-7"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Нет убытков 2+ года</span><span class="fns26-pts" id="fns26-p2-7">—</span></div>
+            <div class="fns26-row" id="fns26-s2-8"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Вычеты НДС < 89%</span><span class="fns26-pts" id="fns26-p2-8">—</span></div>
+            <div class="fns26-row" id="fns26-s2-9"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Сальдо ЕНС +</span><span class="fns26-pts" id="fns26-p2-9">—</span></div>
+            <div class="fns26-row" id="fns26-s2-10"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Своевременная уплата</span><span class="fns26-pts" id="fns26-p2-10">—</span></div>
+            <div style="font-size:10px;font-weight:700;color:var(--orange);text-transform:uppercase;letter-spacing:1px;margin:6px 0 2px">Финансовые</div>
+            <div class="fns26-row" id="fns26-s2-11"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Рентабельность ±10% от нормы</span><span class="fns26-pts" id="fns26-p2-11">—</span></div>
+            <div class="fns26-row" id="fns26-s2-12"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Ликвидность ≥ 1.0</span><span class="fns26-pts" id="fns26-p2-12">—</span></div>
+            <div class="fns26-row" id="fns26-s2-13"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Автономия ≥ 0.3</span><span class="fns26-pts" id="fns26-p2-13">—</span></div>
+            <div class="fns26-row" id="fns26-s2-14"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Чистые активы +</span><span class="fns26-pts" id="fns26-p2-14">—</span></div>
+            <div class="fns26-row" id="fns26-s2-15"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Выручка стабильна</span><span class="fns26-pts" id="fns26-p2-15">—</span></div>
+            <div style="font-size:10px;font-weight:700;color:var(--orange);text-transform:uppercase;letter-spacing:1px;margin:6px 0 2px">Комплаенс</div>
+            <div class="fns26-row" id="fns26-s2-16"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Деятельность > 3 лет</span><span class="fns26-pts" id="fns26-p2-16">—</span></div>
+            <div class="fns26-row" id="fns26-s2-17"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Нет смены руководства</span><span class="fns26-pts" id="fns26-p2-17">—</span></div>
+            <div class="fns26-row" id="fns26-s2-18"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Не массовый руководитель</span><span class="fns26-pts" id="fns26-p2-18">—</span></div>
+            <div class="fns26-row" id="fns26-s2-19"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Не массовый адрес</span><span class="fns26-pts" id="fns26-p2-19">—</span></div>
+            <div class="fns26-row" id="fns26-s2-20"><span class="fns26-dot">&#9679;</span><span class="fns26-text">Участие в ЭДО</span><span class="fns26-pts" id="fns26-p2-20">—</span></div>
+          </div>
+          <div id="fns26-stage2-result" style="margin-top:12px;display:none"></div>
+          <div style="font-size:10px;color:var(--gray);padding:4px 0">Приказ ФНС от 05.12.2025 №ЕД-7-31/1041@, Закон от 23.07.2025 №254-ФЗ</div>
+        </div>
+      </details>
+
+      <!-- Секция 3: Дополнительные факторы -->
+      <details>
+        <summary style="cursor:pointer;font-family:'Bebas Neue',sans-serif;font-size:16px;letter-spacing:1px;color:var(--navy);padding:10px 0">
+          ДОПОЛНИТЕЛЬНЫЕ ФАКТОРЫ
+          <span style="font-size:10px;font-weight:400;font-family:Montserrat;color:var(--gray);margin-left:8px">экспертная оценка</span>
+        </summary>
+        <div style="padding:12px 0">
+          <div style="display:flex;flex-direction:column;gap:4px">
+            <label style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:6px;font-size:12px;border-bottom:1px solid rgba(46,64,120,.04);cursor:pointer"><input type="checkbox" id="s-f1" style="accent-color:var(--orange);width:14px;height:14px;flex-shrink:0"><span style="flex:1">Общий бухгалтер с другими компаниями</span></label>
+            <label style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:6px;font-size:12px;border-bottom:1px solid rgba(46,64,120,.04);cursor:pointer"><input type="checkbox" id="s-f2" style="accent-color:var(--orange);width:14px;height:14px;flex-shrink:0"><span style="flex:1">Директор в нескольких фирмах</span></label>
+            <label style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:6px;font-size:12px;border-bottom:1px solid rgba(46,64,120,.04);cursor:pointer"><input type="checkbox" id="s-f3" style="accent-color:var(--orange);width:14px;height:14px;flex-shrink:0"><span style="flex:1">Массовый адрес регистрации</span></label>
+            <label style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:6px;font-size:12px;border-bottom:1px solid rgba(46,64,120,.04);cursor:pointer"><input type="checkbox" id="s-f4" style="accent-color:var(--orange);width:14px;height:14px;flex-shrink:0"><span style="flex:1">Связанные компании на УСН (дробление)</span></label>
+            <label style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:6px;font-size:12px;border-bottom:1px solid rgba(46,64,120,.04);cursor:pointer"><input type="checkbox" id="s-f5" style="accent-color:var(--orange);width:14px;height:14px;flex-shrink:0"><span style="flex:1">Были требования/камералки</span></label>
+            <label style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:6px;font-size:12px;border-bottom:1px solid rgba(46,64,120,.04);cursor:pointer"><input type="checkbox" id="s-f6" style="accent-color:var(--orange);width:14px;height:14px;flex-shrink:0"><span style="flex:1">Частая смена контрагентов (>50%/год)</span></label>
+            <label style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:6px;font-size:12px;border-bottom:1px solid rgba(46,64,120,.04);cursor:pointer"><input type="checkbox" id="s-f7" style="accent-color:var(--orange);width:14px;height:14px;flex-shrink:0"><span style="flex:1">Один поставщик >50% закупок</span></label>
+            <label style="display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:6px;font-size:12px;cursor:pointer"><input type="checkbox" id="s-f8" style="accent-color:var(--orange);width:14px;height:14px;flex-shrink:0"><span style="flex:1">Нет офиса/склада/оборудования</span></label>
+          </div>
+          <div style="font-size:10px;color:var(--gray);padding:8px 0 0">Экспертная оценка на основе практики ФНС и судебных дел</div>
+        </div>
+      </details>
+    </div>
+
+    <div style="text-align:center;margin-top:12px"><button class="btn btn-primary" onclick="calculateScoring()">ПЕРЕСЧИТАТЬ СКОРИНГ</button></div>
   </div>
   <div id="scoring-file" style="display:none">
     <div class="card">
@@ -861,7 +896,7 @@ body{font-family:'Montserrat',sans-serif;background:var(--light-bg);color:var(--
     <div class="result-panel" id="scoring-batch-result"><div class="card"><div class="card-title"><div class="icon">R</div> ПАКЕТНЫЙ АНАЛИЗ</div><div class="batch-summary" id="scoring-batch-summary"></div><div class="batch-table-wrap"><table class="batch-table" id="scoring-batch-table"></table></div><div style="text-align:right;margin-top:12px"><button class="btn btn-sm btn-secondary" onclick="exportScoringResults()">&#8595; ЭКСПОРТ CSV</button></div></div></div>
   </div>
   <div class="result-panel" id="scoring-result">
-    <div class="card"><div class="card-title"><div class="icon">R</div> РЕЗУЛЬТАТ АНАЛИЗА</div><div class="score-display"><div class="score-circle" id="score-circle"><div class="sv" id="score-value">0</div><div class="sm">из 100</div></div><div><div class="score-label" id="score-label">---</div><div class="score-desc" id="score-desc"></div></div></div><div class="risk-list" id="risk-list"></div><button class="save-btn" id="saveScoringBtn" onclick="saveAnalysis('scoring')">&#128190; Сохранить результат</button></div>
+    <div class="card"><div class="card-title"><div class="icon">R</div> РЕЗУЛЬТАТ АНАЛИЗА</div><div class="score-display"><div class="score-circle" id="score-circle"><div class="sv" id="score-value">0</div><div class="sm">из 100</div></div><div><div class="score-label" id="score-label">---</div><div class="score-desc" id="score-desc"></div></div></div><div class="risk-list" id="risk-list"></div><button class="save-btn" id="saveScoringBtn" onclick="saveAnalysis('scoring')">&#128190; Сохранить результат</button><button class="save-btn" onclick="generateReportPDF()" style="margin-left:8px;background:var(--orange)">&#128196; Скачать PDF-отчёт</button></div>
     <div class="card"><div class="card-title"><div class="icon">!</div> РЕКОМЕНДАЦИИ</div><div id="recommendations"></div></div>
   </div>
 
@@ -942,6 +977,10 @@ body{font-family:'Montserrat',sans-serif;background:var(--light-bg);color:var(--
 
   <div class="result-panel" id="check-result">
     <div class="card"><div class="card-title"><div class="icon">!</div> РЕЗУЛЬТАТ ПРОВЕРКИ</div><div class="score-display"><div class="score-circle" id="check-circle"><div class="sv" id="check-score">0</div><div class="sm">из 100</div></div><div><div class="score-label" id="check-label">---</div><div class="score-desc" id="check-desc"></div></div></div><div id="check-details"></div><button class="save-btn" id="saveCheckBtn" onclick="saveAnalysis('check')">&#128190; Сохранить результат</button></div>
+    <div class="card" id="check-impact-card" style="display:none">
+      <div class="card-title"><div class="icon" style="background:linear-gradient(135deg,var(--red),#ff6b6b)">&#9889;</div> ВЛИЯНИЕ НА ВАШ РЕЙТИНГ</div>
+      <div id="check-impact-content"></div>
+    </div>
   </div>
 </div>
 
@@ -1364,10 +1403,10 @@ body{font-family:'Montserrat',sans-serif;background:var(--light-bg);color:var(--
     </div>
   </div>
 
-  <!-- Сохранённые компании -->
+  <!-- Сохранённые компании с оценками -->
   <div class="card">
     <div class="card-title"><div class="icon">&#127970;</div> МОИ КОМПАНИИ <span style="font-size:11px;color:var(--gray);font-family:Montserrat;font-weight:500;margin-left:auto" id="companiesCount"></span></div>
-    <p style="font-size:12px;color:var(--gray);margin-bottom:14px">Все компании, загруженные через Цифровой двойник. Файлы (ОСВ, отчётность, декларации) сохраняются автоматически. Нажмите, чтобы загрузить.</p>
+    <div id="companiesSummary" style="display:none;margin-bottom:14px"></div>
     <div id="companiesList">
       <div class="history-empty">Загрузка...</div>
     </div>
@@ -1412,13 +1451,74 @@ body{font-family:'Montserrat',sans-serif;background:var(--light-bg);color:var(--
 
 </div>
 
-<footer class="footer">&copy; 2026 Налоговый Щит &mdash; самодиагностика налоговых рисков</footer>
+<footer class="footer">&copy; 2026 Налоговый Щит &mdash; самодиагностика налоговых рисков &bull; <a href="#" onclick="document.getElementById('methodologyModal').style.display='flex';return false" style="color:var(--orange);text-decoration:none">Методология расчёта</a></footer>
+
+<!-- МЕТОДОЛОГИЯ -->
+<div class="auth-overlay" id="methodologyModal" style="display:none">
+  <div class="auth-box" style="max-width:640px;max-height:80vh;overflow-y:auto;text-align:left">
+    <div style="text-align:right;cursor:pointer;font-size:20px;color:var(--gray)" onclick="document.getElementById('methodologyModal').style.display='none'">&times;</div>
+    <h2 style="text-align:center;margin-bottom:16px">МЕТОДОЛОГИЯ РАСЧЁТА</h2>
+    <div style="font-size:12px;line-height:1.8;color:var(--navy)">
+      <p style="font-style:italic;margin-bottom:16px;color:var(--gray)">Налоговый щит &mdash; это инструмент для самодиагностики. Мы помогаем бизнесу посмотреть на себя глазами налогового инспектора, определить зоны риска и привести их в соответствие ДО проверки ФНС. Мы за прозрачность и обеление бизнеса.</p>
+      <h4 style="color:var(--orange);margin:14px 0 6px">Источники данных</h4>
+      <ul style="padding-left:18px"><li>ЕГРЮЛ / ЕГРИП (ФНС России)</li><li>pb.nalog.ru &mdash; открытые данные ФНС</li><li>parser-api.com &mdash; агрегатор данных</li><li>checko.ru, rusprofile.ru &mdash; финансовые показатели</li><li>kad.arbitr.ru &mdash; арбитражные дела</li><li>fssp.gov.ru &mdash; исполнительные производства</li><li>Росстат &mdash; среднеотраслевые показатели</li></ul>
+      <h4 style="color:var(--orange);margin:14px 0 6px">Нормативная база</h4>
+      <ul style="padding-left:18px"><li>Приказ ФНС от 30.05.2007 №ММ-3-06/333@ &mdash; 12 критериев ВНП</li><li>Приказ ФНС от 05.12.2025 №ЕД-7-31/1041@ &mdash; балльная оценка ФНС 2026</li><li>Федеральный закон от 23.07.2025 №254-ФЗ</li><li>Ст. 54.1 НК РФ &mdash; пределы осуществления прав</li><li>Приказ Минтруда от 02.02.2024 №40н &mdash; критерии подмены трудовых отношений</li></ul>
+      <h4 style="color:var(--orange);margin:14px 0 6px">Что мы считаем</h4>
+      <ul style="padding-left:18px"><li>12 критериев ВНП &mdash; автоматически из открытых данных + загруженная отчётность</li><li>Балльная оценка ФНС 2026 &mdash; 14 критериев этапа 1 + критерии этапа 2</li><li>Индекс фиктивности &mdash; по признакам АСК НДС-3</li><li>НПД-аудит &mdash; по критериям Минтруда и судебной практике</li></ul>
+      <h4 style="color:var(--orange);margin:14px 0 6px">Что мы НЕ делаем</h4>
+      <ul style="padding-left:18px"><li>Не имеем доступа к внутренним системам ФНС (АСК НДС-3, АИС Налог-3)</li><li>Не передаём данные в налоговую</li><li>Не предлагаем схемы оптимизации</li><li>Все рекомендации направлены на приведение бизнеса в соответствие с законодательством</li></ul>
+      <h4 style="color:var(--orange);margin:14px 0 6px">Ограничения</h4>
+      <p>Часть критериев этапа 2 балльной оценки требует данных бухгалтерской отчётности (коэффициенты ликвидности, автономии), которые доступны только при загрузке XML-отчётности.</p>
+    </div>
+  </div>
+</div>
 
 <!-- ===== JAVASCRIPT ===== -->
 <script>
+// ===== ДЕМО-РЕЖИМ, АВТОРИЗАЦИЯ И ПОДПИСКА =====
+let pendingAction = null;
+let userSubscription = { plan: 'free', checksRemaining: 1, reportsRemaining: 0 };
+
+function checkAccess(feature) {
+  if (!currentUser) return { allowed: false, reason: 'auth' };
+  const sub = userSubscription;
+  if (sub.plan === 'pro' || sub.plan === 'business') return { allowed: true };
+  if (sub.plan === 'free') {
+    if (feature === 'summary') return { allowed: true };
+    if (feature === 'detailed_analysis' && sub.checksRemaining > 0) return { allowed: true };
+    return { allowed: false, reason: 'upgrade' };
+  }
+  return { allowed: false, reason: 'upgrade' };
+}
+
+function showUpgradeModal() {
+  document.getElementById('upgradeOverlay').style.display = 'flex';
+}
+const FREE_TABS = ['twin']; // Вкладки доступные без регистрации
+const AUTH_TABS = ['scoring','check','szn','docs','sim','law','lawyer','taxburden','history'];
+
+function requireAuth(callback) {
+  if (currentUser) { callback(); return; }
+  pendingAction = callback;
+  document.getElementById('authOverlay').style.display = 'flex';
+}
+
+function onAuthSuccess() {
+  document.getElementById('authOverlay').style.display = 'none';
+  const loginBtn = document.getElementById('headerLoginBtn');
+  if (loginBtn) loginBtn.style.display = 'none';
+  if (pendingAction) { pendingAction(); pendingAction = null; }
+}
+
 // ===== NAVIGATION =====
 document.querySelectorAll('.nav-tab').forEach(tab => {
   tab.addEventListener('click', () => {
+    // Проверяем авторизацию для платных вкладок
+    if (AUTH_TABS.includes(tab.dataset.tab) && !currentUser) {
+      requireAuth(() => { tab.click(); });
+      return;
+    }
     document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
     document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
     document.getElementById('section-' + tab.dataset.tab).classList.add('active');
@@ -1446,6 +1546,7 @@ document.querySelectorAll('.nav-tab').forEach(tab => {
     }
     if (tab.dataset.tab === 'history') {
       renderSearchHistory();
+      enrichCompaniesWithScores();
     }
   });
 });
@@ -2853,6 +2954,9 @@ function updateSummaryCard() {
   document.getElementById('summary-tech-risks').innerHTML = techRisks.slice(0, 2).map(r =>
     '<div style="padding:4px 8px;border-radius:6px;background:rgba(239,68,68,.06);border-left:2px solid var(--red);margin-bottom:4px;color:var(--navy)">' + r + '</div>'
   ).join('') || '<div style="padding:4px 8px;border-radius:6px;background:rgba(34,197,94,.06);border-left:2px solid var(--green);color:#16A34A">Признаков фиктивности не обнаружено</div>';
+
+  // Мониторинг: сохраняем снэпшот и показываем сравнение
+  try { saveAnalysisSnapshot(); showComparisonBanner(); } catch(e) { console.log('[MONITOR]', e.message); }
 }
 
 function updateScoringWithRealData(data) {
@@ -4937,6 +5041,176 @@ async function generateDigitalFootprint() {
 }
 
 // Экспорт отчёта "Цифровой след" в PDF
+// ===== PDF-ОТЧЁТ О НАЛОГОВЫХ РИСКАХ (jsPDF) =====
+function generateReportPDF() {
+  const cd = currentCompanyData;
+  if (!cd || !cd.inn) { alert('Сначала загрузите данные компании'); return; }
+
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF('p', 'mm', 'a4');
+  const W = 210, H = 297, M = 20;
+  const navy = [46,64,120], orange = [255,117,31], gray = [136,146,164], white = [255,255,255];
+  const dateStr = new Date().toLocaleDateString('ru-RU');
+  const compName = cd.shortName || cd.fullName || 'Компания';
+
+  // Футер на каждой странице
+  function addFooter(pageNum) {
+    doc.setFontSize(8); doc.setTextColor(...gray);
+    doc.text('nalog-shield.onrender.com', M, H - 10);
+    doc.text(dateStr + ' | стр. ' + pageNum, W - M, H - 10, {align:'right'});
+    doc.setDrawColor(...navy); doc.line(M, H - 14, W - M, H - 14);
+  }
+
+  // === СТРАНИЦА 1: Обложка ===
+  doc.setFillColor(...navy); doc.rect(0, 0, W, H, 'F');
+  doc.setFillColor(...orange); doc.roundedRect(M, 50, 36, 36, 6, 6, 'F');
+  doc.setFontSize(28); doc.setTextColor(...white); doc.text('H', M + 13, 75);
+  doc.setFontSize(32); doc.text('НАЛОГОВЫЙ ЩИТ', M + 44, 72);
+  doc.setFontSize(11); doc.setTextColor(255,255,255);
+  doc.text('Посмотри на свой бизнес глазами инспектора', M + 44, 82);
+  doc.setFontSize(28); doc.setTextColor(...orange);
+  doc.text('ОТЧЁТ О НАЛОГОВЫХ РИСКАХ', M, 130);
+  doc.setFontSize(16); doc.setTextColor(...white);
+  doc.text(compName, M, 150);
+  doc.setFontSize(12); doc.setTextColor(...gray);
+  doc.text('ИНН: ' + cd.inn + (cd.ogrn ? '  |  ОГРН: ' + cd.ogrn : ''), M, 162);
+  doc.text('Дата формирования: ' + dateStr, M, 172);
+  doc.setFontSize(10); doc.setTextColor(180,180,180);
+  doc.text('Сформировано системой «Налоговый щит»', M, 250);
+  doc.text('nalog-shield.onrender.com', M, 258);
+
+  // === СТРАНИЦА 2: Сводная оценка ===
+  doc.addPage();
+  doc.setFillColor(...navy); doc.rect(0, 0, W, 30, 'F');
+  doc.setFontSize(16); doc.setTextColor(...white); doc.text('СВОДНАЯ ОЦЕНКА', M, 20);
+  let y = 42;
+
+  // Балльная оценка ФНС 2026
+  const fns = calculateFNS2026();
+  doc.setFontSize(13); doc.setTextColor(...navy); doc.text('Балльная оценка ФНС 2026', M, y);
+  y += 7;
+  doc.setFontSize(10); doc.setTextColor(...gray);
+  doc.text('Этап 1: ' + (fns.stage1Pass ? 'ПРОЙДЕН' : 'НЕ ПРОЙДЕН') + '  |  Этап 2: ' + fns.stage2Score + ' из ' + fns.stage2Max + ' баллов', M, y);
+  y += 6;
+  const failedS1 = fns.stage1Results.filter(c => !c.pass);
+  const failedS2 = fns.stage2Results.filter(c => !c.pass);
+  if (failedS1.length > 0 || failedS2.length > 0) {
+    doc.setTextColor(220,38,38);
+    [...failedS1.slice(0,2), ...failedS2.slice(0,2)].forEach(c => {
+      doc.text('• ' + (c.label || ''), M + 4, y); y += 5;
+    });
+  }
+  y += 6;
+
+  // Risk Score ВНП
+  const twinScore = parseInt(document.getElementById('twin-score-val')?.textContent) || 0;
+  doc.setFontSize(13); doc.setTextColor(...navy); doc.text('Риск выездной проверки (ВНП)', M, y);
+  y += 7;
+  doc.setFontSize(10);
+  const vnpLevel = twinScore <= 25 ? 'Низкий' : twinScore <= 50 ? 'Средний' : twinScore <= 75 ? 'Высокий' : 'Критический';
+  doc.setTextColor(twinScore <= 25 ? 34 : twinScore <= 50 ? 202 : 220, twinScore <= 25 ? 197 : twinScore <= 50 ? 138 : 38, twinScore <= 25 ? 94 : 4);
+  doc.text('Score: ' + twinScore + '/100 — ' + vnpLevel, M, y);
+  y += 10;
+
+  // Индекс фиктивности
+  const empCount = parseInt(cd.employeeCount) || 0;
+  const dirCount = parseInt(cd.directorCompanyCount) || 0;
+  let techScore = 0;
+  if (empCount === 0) techScore += 30;
+  if (dirCount >= 5) techScore += 20;
+  if (!(cd.taxesPaid > 0) && cd.income > 0) techScore += 15;
+  const techLevel = techScore <= 10 ? 'Низкий' : techScore <= 30 ? 'Средний' : 'Высокий';
+  doc.setFontSize(13); doc.setTextColor(...navy); doc.text('Индекс фиктивности', M, y);
+  y += 7; doc.setFontSize(10); doc.setTextColor(...gray);
+  doc.text('Уровень: ' + techLevel, M, y);
+  y += 14;
+
+  // Основные данные компании
+  doc.setFontSize(13); doc.setTextColor(...navy); doc.text('Основные данные', M, y); y += 8;
+  const dataRows = [
+    ['Наименование', compName],
+    ['ИНН / ОГРН', cd.inn + ' / ' + (cd.ogrn || '-')],
+    ['Руководитель', cd.director || '-'],
+    ['ОКВЭД', (cd.okved || '') + ' ' + (cd.okvedName || '')],
+    ['Выручка', cd.income ? (cd.income/1e6).toFixed(1) + ' млн руб.' : '-'],
+    ['Сотрудники', cd.employeeCount || '-'],
+    ['Налоговый режим', cd.taxRegime || '-'],
+    ['Налоги уплачено', cd.taxesPaid ? (cd.taxesPaid/1e6).toFixed(1) + ' млн руб.' : '-'],
+  ];
+  doc.autoTable({ startY: y, head: [['Показатель', 'Значение']], body: dataRows, theme: 'grid',
+    headStyles: {fillColor: navy, fontSize: 9}, bodyStyles: {fontSize: 9}, margin: {left: M, right: M} });
+  addFooter(2);
+
+  // === СТРАНИЦА 3: Детализация рисков ===
+  doc.addPage();
+  doc.setFillColor(...navy); doc.rect(0, 0, W, 30, 'F');
+  doc.setFontSize(16); doc.setTextColor(...white); doc.text('ДЕТАЛИЗАЦИЯ РИСКОВ', M, 20);
+
+  const riskListEl = document.getElementById('risk-list');
+  const riskItems = riskListEl ? riskListEl.querySelectorAll('.risk-item') : [];
+  const riskRows = [];
+  riskItems.forEach(item => {
+    const level = item.classList.contains('high') ? 'Высокий' : item.classList.contains('medium') ? 'Средний' : 'Низкий';
+    const text = item.textContent.replace(/[●○◆]/g, '').trim();
+    if (text) riskRows.push([level, text]);
+  });
+  if (riskRows.length > 0) {
+    doc.autoTable({ startY: 38, head: [['Уровень', 'Описание риска']], body: riskRows, theme: 'grid',
+      headStyles: {fillColor: navy, fontSize: 9}, bodyStyles: {fontSize: 8, cellWidth: 'wrap'},
+      columnStyles: {0: {cellWidth: 25}}, margin: {left: M, right: M} });
+  } else {
+    doc.setFontSize(11); doc.setTextColor(...gray); doc.text('Риски не выявлены или скоринг не рассчитан', M, 45);
+  }
+  addFooter(3);
+
+  // === СТРАНИЦА 4: Рекомендации ===
+  doc.addPage();
+  doc.setFillColor(...navy); doc.rect(0, 0, W, 30, 'F');
+  doc.setFontSize(16); doc.setTextColor(...white); doc.text('РЕКОМЕНДАЦИИ', M, 20);
+
+  const recsEl = document.getElementById('recommendations');
+  const recItems = recsEl ? recsEl.querySelectorAll('li') : [];
+  y = 40;
+  doc.setFontSize(10); doc.setTextColor(...navy);
+  if (recItems.length > 0) {
+    recItems.forEach(li => {
+      const text = li.textContent.trim();
+      if (text && y < 260) {
+        const lines = doc.splitTextToSize('• ' + text, W - 2*M);
+        doc.text(lines, M, y); y += lines.length * 5 + 3;
+      }
+    });
+  } else {
+    doc.text('Рассчитайте скоринг для получения рекомендаций', M, y);
+  }
+  addFooter(4);
+
+  // === СТРАНИЦА 5: Правовое основание ===
+  doc.addPage();
+  doc.setFillColor(...navy); doc.rect(0, 0, W, 30, 'F');
+  doc.setFontSize(16); doc.setTextColor(...white); doc.text('ПРАВОВОЕ ОСНОВАНИЕ', M, 20);
+  y = 42;
+  doc.setFontSize(10); doc.setTextColor(...navy);
+  const laws = [
+    'Приказ ФНС от 30.05.2007 №ММ-3-06/333@ «Концепция системы планирования выездных налоговых проверок»',
+    'Приказ ФНС от 05.12.2025 №ЕД-7-31/1041@ «Порядок присвоения и применения оценки налогоплательщика»',
+    'Федеральный закон от 23.07.2025 №254-ФЗ «О внесении изменений в НК РФ»',
+    'Ст. 54.1 НК РФ «Пределы осуществления прав по исчислению налоговой базы»',
+    'Приказ Минтруда от 02.02.2024 №40н (критерии подмены трудовых отношений с самозанятыми)',
+    'Письмо ФНС от 11.11.2024 №АБ-4-20/12835@ (критерии подмены трудовых отношений)',
+  ];
+  laws.forEach(l => { const lines = doc.splitTextToSize('• ' + l, W - 2*M); doc.text(lines, M, y); y += lines.length * 5 + 3; });
+  y += 10;
+  doc.setFontSize(9); doc.setTextColor(...gray);
+  doc.text('Данные из открытых источников: ЕГРЮЛ, ФНС, Росстат, Федресурс, kad.arbitr.ru', M, y); y += 6;
+  doc.text('Все рекомендации направлены на приведение бизнеса в соответствие с требованиями законодательства.', M, y);
+  addFooter(5);
+
+  // Скачиваем
+  const fileName = 'Налоговый_щит_' + cd.inn + '_' + dateStr.replace(/\./g, '-') + '.pdf';
+  doc.save(fileName);
+}
+
 function exportDigfootPDF() {
   const container = document.getElementById('twin-digfoot-result');
   if (!container) return;
@@ -6973,7 +7247,31 @@ function checkByINN() {
   detHTML+='</ul></div>';
 
   document.getElementById('check-details').innerHTML=detHTML;
+
+  // Оценка влияния на рейтинг пользователя
+  assessCounterpartyImpact(result);
+
   panel.scrollIntoView({behavior:'smooth'});
+}
+
+function assessCounterpartyImpact(cpResult) {
+  if (!currentCompanyData) { document.getElementById('check-impact-card').style.display = 'none'; return; }
+  const risks = [];
+  const cpScore = cpResult.score || 0;
+  if (cpScore >= 70) {
+    risks.push({level:'high', text:'Работа с этим контрагентом может привести к снижению вашего балла ФНС 2026 — контрагент имеет признаки «технической» компании', impact:'Критерий 12 ВНП: контрагенты с высоким налоговым риском. Критерий этапа 1 Приказа ЕД-7-31/1041@: расхождения по НДС.'});
+  } else if (cpScore >= 40) {
+    risks.push({level:'medium', text:'Контрагент имеет средний уровень риска — рекомендуем собрать подтверждения должной осмотрительности', impact:'Подготовьте: выписку ЕГРЮЛ, копию паспорта директора, подтверждение адреса.'});
+  } else {
+    risks.push({level:'low', text:'Контрагент имеет низкий уровень риска — негативное влияние на ваш рейтинг маловероятно'});
+  }
+  const card = document.getElementById('check-impact-card');
+  card.style.display = 'block';
+  document.getElementById('check-impact-content').innerHTML = risks.map(r =>
+    '<div class="risk-item ' + r.level + '"><div class="risk-dot"></div><div>' + r.text +
+    (r.impact ? '<div style="font-size:10px;color:var(--gray);margin-top:4px">' + r.impact + '</div>' : '') +
+    '</div></div>'
+  ).join('');
 }
 
 function checkManual(){
@@ -7640,10 +7938,12 @@ try {
     currentUser = user;
     if (user) {
       // Пользователь вошёл
-      document.getElementById('authOverlay').style.display = 'none';
       document.getElementById('headerUser').style.display = 'flex';
       document.getElementById('headerAuthor').style.display = 'none';
+      const loginBtn = document.getElementById('headerLoginBtn');
+      if (loginBtn) loginBtn.style.display = 'none';
       document.getElementById('headerEmail').textContent = user.displayName || user.email;
+      onAuthSuccess();
       loadProfile();
       loadCompanies();
       renderSearchHistory();
@@ -7655,10 +7955,12 @@ try {
       // Цифровой двойник всегда открывается чистым.
       // Данные доступны через Личный кабинет → Мои компании.
     } else {
-      // Не авторизован
-      document.getElementById('authOverlay').style.display = 'flex';
+      // Не авторизован — НЕ показываем окно регистрации, работаем в демо-режиме
+      document.getElementById('authOverlay').style.display = 'none';
       document.getElementById('headerUser').style.display = 'none';
-      document.getElementById('headerAuthor').style.display = 'block';
+      // Показываем кнопку "Войти" в хедере
+      const loginBtn = document.getElementById('headerLoginBtn');
+      if (loginBtn) loginBtn.style.display = 'inline-flex';
     }
   });
 } catch(e) {
@@ -7799,6 +8101,68 @@ function autoSaveCompany() {
 // Автовосстановление при входе ОТКЛЮЧЕНО.
 // Цифровой двойник всегда открывается чистым (как новый чат).
 // Вся история доступна в Личном кабинете → Мои компании / История сеансов.
+
+// ===== МОНИТОРИНГ ИЗМЕНЕНИЙ =====
+function saveAnalysisSnapshot() {
+  if (!currentCompanyData || !currentCompanyData.inn) return;
+  const inn = currentCompanyData.inn;
+  const fns = calculateFNS2026();
+  const twinScore = parseInt(document.getElementById('twin-score-val')?.textContent) || 0;
+  const snapshot = {
+    date: new Date().toISOString(),
+    fns2026_stage1: fns.stage1Pass,
+    fns2026_score: fns.stage2Score,
+    fns2026_max: fns.stage2Max,
+    vnp_score: twinScore,
+    taxBurden: currentCompanyData.taxesPaid && currentCompanyData.income ? (currentCompanyData.taxesPaid / currentCompanyData.income * 100) : null,
+    employees: parseInt(currentCompanyData.employeeCount) || 0,
+    salary: currentCompanyData.avgSalary || 0,
+    arrears: currentCompanyData.arrears || 0
+  };
+  // Сохраняем в localStorage
+  const key = 'snapshot_' + inn;
+  let history = JSON.parse(localStorage.getItem(key) || '[]');
+  history.push(snapshot);
+  if (history.length > 20) history = history.slice(-20);
+  localStorage.setItem(key, JSON.stringify(history));
+  // Сохраняем в Firestore если авторизован
+  if (currentUser && db) {
+    try { db.collection('users').doc(currentUser.uid).collection('snapshots').doc(inn + '_' + Date.now()).set(snapshot); } catch(e) {}
+  }
+}
+
+function showComparisonBanner() {
+  if (!currentCompanyData || !currentCompanyData.inn) return;
+  const key = 'snapshot_' + currentCompanyData.inn;
+  const history = JSON.parse(localStorage.getItem(key) || '[]');
+  if (history.length < 2) return;
+  const prev = history[history.length - 2];
+  const curr = history[history.length - 1];
+  const prevDate = new Date(prev.date).toLocaleDateString('ru-RU');
+  const card = document.getElementById('twin-summary-card');
+  if (!card) return;
+  let existing = document.getElementById('comparison-banner');
+  if (existing) existing.remove();
+
+  const fnsChange = curr.fns2026_score - prev.fns2026_score;
+  const vnpChange = curr.vnp_score - prev.vnp_score;
+  let html = '<div id="comparison-banner" style="padding:14px;border-radius:10px;background:rgba(46,64,120,.04);border-left:3px solid var(--navy);margin-bottom:16px;font-size:12px;line-height:1.8">';
+  html += '<strong>Сравнение с предыдущим анализом (' + prevDate + '):</strong><br>';
+  if (fnsChange !== 0) {
+    const color = fnsChange > 0 ? 'var(--green)' : 'var(--red)';
+    const arrow = fnsChange > 0 ? '&#8593;' : '&#8595;';
+    html += 'Балл ФНС 2026: ' + prev.fns2026_score + ' → <span style="color:' + color + ';font-weight:700">' + curr.fns2026_score + ' ' + arrow + '</span> (' + (fnsChange > 0 ? '+' : '') + fnsChange + ')<br>';
+  }
+  if (vnpChange !== 0) {
+    const color = vnpChange < 0 ? 'var(--green)' : 'var(--red)';
+    const arrow = vnpChange < 0 ? '&#8595;' : '&#8593;';
+    const label = vnpChange < 0 ? 'улучшение' : 'ухудшение';
+    html += 'Risk Score ВНП: ' + prev.vnp_score + ' → <span style="color:' + color + ';font-weight:700">' + curr.vnp_score + ' ' + arrow + '</span> (' + label + ')<br>';
+  }
+  if (fnsChange === 0 && vnpChange === 0) html += 'Показатели не изменились<br>';
+  html += '</div>';
+  card.insertAdjacentHTML('afterbegin', html);
+}
 
 // ===== АДМИН-ПАНЕЛЬ =====
 // Email администраторов (добавьте сюда свои email)
@@ -8155,6 +8519,67 @@ function renderSearchHistory() {
   } catch(e) {
     list.innerHTML = '<div class="history-empty">Ошибка загрузки истории</div>';
   }
+}
+
+// Обогащаем список компаний оценками из снэпшотов
+function enrichCompaniesWithScores() {
+  const list = document.getElementById('companiesList');
+  const summary = document.getElementById('companiesSummary');
+  if (!list) return;
+
+  const history = JSON.parse(localStorage.getItem('search_history') || '[]');
+  if (history.length === 0) return;
+
+  // Собираем оценки из снэпшотов
+  const companies = history.map(h => {
+    const snaps = JSON.parse(localStorage.getItem('snapshot_' + h.inn) || '[]');
+    const last = snaps.length > 0 ? snaps[snaps.length - 1] : null;
+    return { ...h, snapshot: last };
+  });
+
+  // Сортируем по риску (самые рисковые сверху)
+  companies.sort((a, b) => {
+    const sa = a.snapshot ? a.snapshot.vnp_score : -1;
+    const sb = b.snapshot ? b.snapshot.vnp_score : -1;
+    return sb - sa;
+  });
+
+  // Сводка
+  const withScore = companies.filter(c => c.snapshot);
+  const critical = withScore.filter(c => c.snapshot.vnp_score > 50).length;
+  const attention = withScore.filter(c => c.snapshot.vnp_score > 25 && c.snapshot.vnp_score <= 50).length;
+  const ok = withScore.filter(c => c.snapshot.vnp_score <= 25).length;
+
+  if (withScore.length > 0) {
+    summary.style.display = 'block';
+    summary.innerHTML = '<div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12px;font-weight:600">' +
+      '<span>Всего: ' + companies.length + '</span>' +
+      (critical > 0 ? '<span style="color:var(--red)">Критических: ' + critical + '</span>' : '') +
+      (attention > 0 ? '<span style="color:#CA8A04">Внимание: ' + attention + '</span>' : '') +
+      (ok > 0 ? '<span style="color:var(--green)">В норме: ' + ok + '</span>' : '') +
+      '</div>';
+  }
+
+  // Таблица
+  let html = '<div class="batch-table-wrap"><table class="batch-table"><thead><tr><th>Компания</th><th>ИНН</th><th style="text-align:center">Балл ФНС</th><th style="text-align:center">Risk Score</th><th>Дата</th><th></th></tr></thead><tbody>';
+  companies.forEach(c => {
+    const name = c.name || 'ИНН ' + c.inn;
+    const snap = c.snapshot;
+    const fnsScore = snap ? snap.fns2026_score + '/' + snap.fns2026_max : '—';
+    const vnpScore = snap ? snap.vnp_score : '—';
+    const vnpColor = !snap ? '' : snap.vnp_score <= 25 ? 'color:var(--green)' : snap.vnp_score <= 50 ? 'color:#CA8A04' : 'color:var(--red)';
+    const date = snap ? new Date(snap.date).toLocaleDateString('ru-RU') : (c.date ? new Date(c.date).toLocaleDateString('ru-RU') : '—');
+    html += '<tr style="cursor:pointer" onclick="document.querySelector(\'[data-tab=twin]\').click();setTimeout(()=>{document.getElementById(\'innInput\').value=\'' + c.inn + '\';fetchPBNalog(\'' + c.inn + '\')},300)">';
+    html += '<td><strong>' + name + '</strong></td>';
+    html += '<td style="font-family:monospace;font-size:11px">' + c.inn + '</td>';
+    html += '<td style="text-align:center;font-weight:700">' + fnsScore + '</td>';
+    html += '<td style="text-align:center;font-weight:700;' + vnpColor + '">' + vnpScore + '</td>';
+    html += '<td style="font-size:10px;color:var(--gray)">' + date + '</td>';
+    html += '<td><button class="btn btn-sm btn-secondary" onclick="event.stopPropagation();document.querySelector(\'[data-tab=twin]\').click();setTimeout(()=>{document.getElementById(\'innInput\').value=\'' + c.inn + '\';fetchPBNalog(\'' + c.inn + '\')},300)" style="padding:4px 10px;font-size:10px">Обновить</button></td>';
+    html += '</tr>';
+  });
+  html += '</tbody></table></div>';
+  list.innerHTML = html;
 }
 
 async function loadCompanyFromHistory(inn) {
