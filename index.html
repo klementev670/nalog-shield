@@ -1048,7 +1048,7 @@ body{font-family:'Montserrat',sans-serif;background:var(--light-bg);color:var(--
   <div class="result-panel" id="docs-fot-result">
     <div class="card">
       <div class="card-title"><div class="icon">!</div> ЗАРПЛАТНЫЕ ТРИГГЕРЫ ДОНАЧИСЛЕНИЙ (ПО ЛОГИКЕ ФНС 2026)</div>
-      <p style="font-size:12px;color:var(--gray);margin-bottom:14px;">Критерии из гайда Е. Сивкова &laquo;ФОТ 2026 под микроскопом&raquo;. Данные по среднеотраслевой зарплате &mdash; Росстат, Тюменская область, 2024 г.</p>
+      <p style="font-size:12px;color:var(--gray);margin-bottom:14px;">Данные по среднеотраслевой зарплате &mdash; Росстат, Тюменская область, 2024 г.</p>
       <div id="docs-fot-analysis"></div>
     </div>
   </div>
@@ -1446,7 +1446,6 @@ async function fetchParserAPI(endpoint, params) {
   const qs = new URLSearchParams({key: PARSER_API_KEY, ...params}).toString();
 
   // Определяем базовый URL
-  const isLocal = location.protocol === 'file:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
   const localProxy = location.protocol === 'file:'
     ? 'http://localhost:3000'
     : location.origin;
@@ -1455,20 +1454,18 @@ async function fetchParserAPI(endpoint, params) {
   const proxyUrl = `${localProxy}/parser/nalog_pb_api/${endpoint}?${qs}`;
   const directUrl = `${PARSER_API_BASE}/${endpoint}?${qs}`;
 
-  // Попытка 1: через локальный прокси (node proxy.js)
-  if (isLocal) {
-    try {
-      const resp = await fetch(proxyUrl);
-      if (resp.ok) {
-        const json = await resp.json();
-        if (!json.error || json.success) {
-          console.log('[API] Данные через локальный прокси:', endpoint);
-          return json;
-        }
+  // Попытка 1: через прокси (proxy.js — работает и на localhost, и на хостинге)
+  try {
+    const resp = await fetch(proxyUrl);
+    if (resp.ok) {
+      const json = await resp.json();
+      if (!json.error || json.success) {
+        console.log('[API] Данные через прокси:', endpoint);
+        return json;
       }
-    } catch(e) {
-      console.log('[API] Локальный прокси недоступен. Запустите: node proxy.js');
     }
+  } catch(e) {
+    console.log('[API] Прокси недоступен:', e.message);
   }
 
   // Попытка 2: прямой запрос (хостинг / если CORS разрешён)

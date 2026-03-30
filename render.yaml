@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: nalog-shield
+    runtime: node
+    plan: free
+    buildCommand: ""
+    startCommand: node proxy.js
+    envVars:
+      - key: NODE_ENV
+        value: production
