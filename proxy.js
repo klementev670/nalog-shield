@@ -730,7 +730,7 @@ async function fetchFullCompanyData(inn) {
   if (!rpData) {
     console.log(`  [fallback] Создаём объект из parser-api + checko.ru`);
     rpData = { inn, success: true, source: 'parser-api.com' };
-    // Пробуем получить базовые данные из parser-api
+    // Пробуем получить базовые данные из parser-api (с проверкой лимита)
     try {
       const parserResp = await new Promise((resolve, reject) => {
         https.get(`https://parser-api.com/parser/nalog_pb_api/search_org?key=1647a4568eb6e0964732db20597724af&inn=${inn}`, res => {
@@ -739,7 +739,10 @@ async function fetchFullCompanyData(inn) {
           res.on('end', () => { try { resolve(JSON.parse(body)); } catch(e) { reject(e); } });
         }).on('error', reject);
       });
-      if (parserResp.success && parserResp.org && parserResp.org.length > 0) {
+      // Проверяем лимит — если исчерпан, не пытаемся парсить
+      if (parserResp.error_code === 40305) {
+        console.log(`  [parser-api] Лимит запросов исчерпан — пропускаем, используем checko.ru`);
+      } else if (parserResp.success && parserResp.org && parserResp.org.length > 0) {
         const o = parserResp.org[0];
         // Копируем ВСЕ доступные поля из parser-api
         rpData.name = o.name || '';
