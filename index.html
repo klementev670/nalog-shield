@@ -920,6 +920,54 @@ body{font-family:'Montserrat',sans-serif;background:var(--light-bg);color:var(--
 
     <div style="text-align:center;margin-top:12px"><button class="btn btn-primary" onclick="calculateScoring()">ПЕРЕСЧИТАТЬ СКОРИНГ</button></div>
 
+    <!-- Анкета: данные для оценки (используется и светофором, и балльной оценкой) -->
+    <div class="card" style="margin-top:16px">
+      <div class="card-title"><div class="icon" style="background:linear-gradient(135deg,#CA8A04,#EAB308)">&#9998;</div> ДОПОЛНИТЕЛЬНЫЕ ДАННЫЕ ДЛЯ ОЦЕНКИ</div>
+      <div style="font-size:11px;color:#64748b;line-height:1.6;margin-bottom:14px">Отметьте все, что относится к вашей компании. Эти данные учитываются в светофоре налоговых рисков и балльной оценке ФНС.</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px" id="traffic-light-checkboxes">
+        <!-- Дробление бизнеса -->
+        <div style="border-radius:12px;border:2px solid #E2E8F0;overflow:hidden">
+          <div style="padding:10px 14px;background:rgba(46,64,120,.04);font-size:11px;font-weight:700;color:var(--navy);letter-spacing:.5px;border-bottom:1px solid #E2E8F0">&#9878; ДРОБЛЕНИЕ БИЗНЕСА</div>
+          <div style="padding:8px 12px;display:flex;flex-direction:column;gap:2px">
+            <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-1"><input type="checkbox" id="tl-chk-1" data-tl-group="9" style="accent-color:#ef4444;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Несколько юридических лиц (группа компаний)</span></label>
+            <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-3"><input type="checkbox" id="tl-chk-3" data-tl-group="9" style="accent-color:#CA8A04;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Руководитель в нескольких фирмах на ОСНО</span></label>
+            <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-4"><input type="checkbox" id="tl-chk-4" data-tl-group="9" style="accent-color:#ef4444;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Руководитель в нескольких фирмах на УСН/патенте</span></label>
+          </div>
+        </div>
+        <!-- Контрагенты -->
+        <div style="border-radius:12px;border:2px solid #E2E8F0;overflow:hidden">
+          <div style="padding:10px 14px;background:rgba(46,64,120,.04);font-size:11px;font-weight:700;color:var(--navy);letter-spacing:.5px;border-bottom:1px solid #E2E8F0">&#128101; КОНТРАГЕНТЫ</div>
+          <div style="padding:8px 12px;display:flex;flex-direction:column;gap:2px">
+            <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-5"><input type="checkbox" id="tl-chk-5" data-tl-group="10" style="accent-color:#ef4444;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Один крупный клиент (&gt;50% выручки)</span></label>
+            <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-6"><input type="checkbox" id="tl-chk-6" data-tl-group="10" style="accent-color:#ef4444;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Один крупный поставщик (&gt;50% закупок)</span></label>
+            <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-8"><input type="checkbox" id="tl-chk-8" data-tl-group="10" style="accent-color:#ef4444;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Частая смена контрагентов (&gt;50% за год)</span></label>
+          </div>
+        </div>
+        <!-- Организация -->
+        <div style="border-radius:12px;border:2px solid #E2E8F0;overflow:hidden">
+          <div style="padding:10px 14px;background:rgba(46,64,120,.04);font-size:11px;font-weight:700;color:var(--navy);letter-spacing:.5px;border-bottom:1px solid #E2E8F0">&#128270; ОРГАНИЗАЦИЯ</div>
+          <div style="padding:8px 12px;display:flex;flex-direction:column;gap:2px">
+            <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-2"><input type="checkbox" id="tl-chk-2" data-tl-group="11" style="accent-color:#CA8A04;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Бухгалтер ведёт несколько компаний</span></label>
+            <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-7"><input type="checkbox" id="tl-chk-7" data-tl-group="11" style="accent-color:#CA8A04;width:13px;height:13px;flex-shrink:0"><span style="flex:1">ЭЦП находится у бухгалтера</span></label>
+            <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-9"><input type="checkbox" id="tl-chk-9" data-tl-group="11" style="accent-color:#CA8A04;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Частые требования/запросы из ФНС</span></label>
+            <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-10"><input type="checkbox" id="tl-chk-10" data-tl-group="11" style="accent-color:#ef4444;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Нет офиса / склада / оборудования</span></label>
+          </div>
+        </div>
+        <!-- Расхождения НДС -->
+        <div style="border-radius:12px;border:2px solid #E2E8F0;overflow:hidden">
+          <div style="padding:10px 14px;background:rgba(46,64,120,.04);font-size:11px;font-weight:700;color:var(--navy);letter-spacing:.5px;border-bottom:1px solid #E2E8F0">&#9888; РАСХОЖДЕНИЯ НДС</div>
+          <div style="padding:8px 12px;display:flex;flex-direction:column;gap:2px">
+            <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-11"><input type="checkbox" id="tl-chk-11" data-tl-group="12" style="accent-color:#ef4444;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Неотработанные расхождения по НДС &gt;0,65% от вычетов (АСК НДС-2)</span></label>
+          </div>
+        </div>
+      </div>
+      <!-- Регион для НДС -->
+      <div style="padding:10px 0 4px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <label style="font-size:11px;font-weight:600;color:var(--navy)">Регион для НДС:</label>
+        <select id="tl-nds-region" style="padding:5px 10px;border:2px solid #E2E8F0;border-radius:8px;font-family:'Montserrat',sans-serif;font-size:12px;color:var(--navy);max-width:280px"></select>
+      </div>
+    </div>
+
     <div class="card" id="fns2026-card">
       <div class="card-title"><div class="icon" style="background:linear-gradient(135deg,#1e2d54,#3d5499)">&#9878;</div> ОЦЕНКА ПО КРИТЕРИЯМ ФНС</div>
 
@@ -928,64 +976,9 @@ body{font-family:'Montserrat',sans-serif;background:var(--light-bg);color:var(--
         <summary style="cursor:pointer;font-family:'Bebas Neue',sans-serif;font-size:18px;letter-spacing:1.5px;color:var(--navy);padding:14px 0;border-bottom:2px solid var(--light-bg);display:flex;align-items:center;gap:12px;flex-wrap:wrap">
           <span style="display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,#1e2d54,#3d5499);color:#fff;font-size:16px;flex-shrink:0">&#128678;</span>
           СВЕТОФОР НАЛОГОВЫХ РИСКОВ
-          <span style="font-size:10px;font-weight:400;font-family:Montserrat;color:var(--gray);margin-left:4px">Комплексная оценка по 5 критериям ФНС: налоговая нагрузка, убытки, НДС, расходы, зарплата</span>
+          <span style="font-size:10px;font-weight:400;font-family:Montserrat;color:var(--gray);margin-left:4px">Комплексная оценка по 12 критериям</span>
         </summary>
 
-        <!-- Описание: критерии 1-8 рассчитываются автоматически, 9-12 — по анкете -->
-        <div style="padding:14px 0 6px">
-          <div style="padding:14px 18px;border-radius:12px;background:linear-gradient(135deg,rgba(46,64,120,.04),rgba(46,64,120,.08));border:1px solid rgba(46,64,120,.08);margin-bottom:14px">
-            <div style="font-size:13px;font-weight:700;color:var(--navy);margin-bottom:6px">&#9878; 12 критериев комплексной оценки</div>
-            <div style="font-size:11px;color:#64748b;line-height:1.7">
-              <b>Критерии 1–8</b> рассчитываются автоматически из загруженных данных (ФНС, бухотчётность, Росстат).<br>
-              <b>Критерии 9–12</b> оцениваются по вашим ответам на вопросы ниже. Отметьте все, что относится к вашей компании.
-            </div>
-          </div>
-        </div>
-
-        <!-- Анкета для критериев 9-12 (тематические группы) -->
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:0 0 14px" id="traffic-light-checkboxes">
-          <!-- Группа: Дробление бизнеса (критерий 9) -->
-          <div style="border-radius:12px;border:2px solid #E2E8F0;overflow:hidden">
-            <div style="padding:10px 14px;background:rgba(46,64,120,.04);font-size:11px;font-weight:700;color:var(--navy);letter-spacing:.5px;border-bottom:1px solid #E2E8F0">&#9878; ДРОБЛЕНИЕ БИЗНЕСА</div>
-            <div style="padding:8px 12px;display:flex;flex-direction:column;gap:2px">
-              <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-1"><input type="checkbox" id="tl-chk-1" data-tl-group="9" style="accent-color:#ef4444;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Несколько юридических лиц (группа компаний)</span></label>
-              <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-3"><input type="checkbox" id="tl-chk-3" data-tl-group="9" style="accent-color:#CA8A04;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Руководитель в нескольких фирмах на ОСНО</span></label>
-              <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-4"><input type="checkbox" id="tl-chk-4" data-tl-group="9" style="accent-color:#ef4444;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Руководитель в нескольких фирмах на УСН/патенте</span></label>
-            </div>
-          </div>
-          <!-- Группа: Концентрация контрагентов (критерий 10) -->
-          <div style="border-radius:12px;border:2px solid #E2E8F0;overflow:hidden">
-            <div style="padding:10px 14px;background:rgba(46,64,120,.04);font-size:11px;font-weight:700;color:var(--navy);letter-spacing:.5px;border-bottom:1px solid #E2E8F0">&#128101; КОНТРАГЕНТЫ</div>
-            <div style="padding:8px 12px;display:flex;flex-direction:column;gap:2px">
-              <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-5"><input type="checkbox" id="tl-chk-5" data-tl-group="10" style="accent-color:#ef4444;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Один крупный клиент (&gt;50% выручки)</span></label>
-              <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-6"><input type="checkbox" id="tl-chk-6" data-tl-group="10" style="accent-color:#ef4444;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Один крупный поставщик (&gt;50% закупок)</span></label>
-              <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-8"><input type="checkbox" id="tl-chk-8" data-tl-group="10" style="accent-color:#ef4444;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Частая смена контрагентов (&gt;50% за год)</span></label>
-            </div>
-          </div>
-          <!-- Группа: Организационная прозрачность (критерий 11) -->
-          <div style="border-radius:12px;border:2px solid #E2E8F0;overflow:hidden">
-            <div style="padding:10px 14px;background:rgba(46,64,120,.04);font-size:11px;font-weight:700;color:var(--navy);letter-spacing:.5px;border-bottom:1px solid #E2E8F0">&#128270; ОРГАНИЗАЦИЯ</div>
-            <div style="padding:8px 12px;display:flex;flex-direction:column;gap:2px">
-              <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-2"><input type="checkbox" id="tl-chk-2" data-tl-group="11" style="accent-color:#CA8A04;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Бухгалтер ведёт несколько компаний</span></label>
-              <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-7"><input type="checkbox" id="tl-chk-7" data-tl-group="11" style="accent-color:#CA8A04;width:13px;height:13px;flex-shrink:0"><span style="flex:1">ЭЦП находится у бухгалтера</span></label>
-              <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-9"><input type="checkbox" id="tl-chk-9" data-tl-group="11" style="accent-color:#CA8A04;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Частые требования/запросы из ФНС</span></label>
-              <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-10"><input type="checkbox" id="tl-chk-10" data-tl-group="11" style="accent-color:#ef4444;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Нет офиса / склада / оборудования</span></label>
-            </div>
-          </div>
-          <!-- Группа: НДС расхождения (критерий 12) -->
-          <div style="border-radius:12px;border:2px solid #E2E8F0;overflow:hidden">
-            <div style="padding:10px 14px;background:rgba(46,64,120,.04);font-size:11px;font-weight:700;color:var(--navy);letter-spacing:.5px;border-bottom:1px solid #E2E8F0">&#9888; РАСХОЖДЕНИЯ НДС</div>
-            <div style="padding:8px 12px;display:flex;flex-direction:column;gap:2px">
-              <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-11"><input type="checkbox" id="tl-chk-11" data-tl-group="12" style="accent-color:#ef4444;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Неотработанные расхождения по НДС &gt;0,65% от вычетов (АСК НДС-2)</span></label>
-            </div>
-          </div>
-        </div>
-
-        <!-- Регион для НДС -->
-        <div style="padding:4px 0 10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-          <label style="font-size:11px;font-weight:600;color:var(--navy)">Регион для НДС:</label>
-          <select id="tl-nds-region" style="padding:5px 10px;border:2px solid #E2E8F0;border-radius:8px;font-family:'Montserrat',sans-serif;font-size:12px;color:var(--navy);max-width:280px"></select>
-        </div>
 
         <!-- Кнопка Рассчитать -->
         <div style="text-align:center;padding:16px 0">
@@ -7858,6 +7851,7 @@ function parseBuhXML(xmlDoc, year) {
 
 function renderBuhReport() {
   const container = document.getElementById('twin-buh-results');
+  if (!container) return;
   const allYears = [2023, 2024, 2025];
   const loadedYears = Object.keys(window.buhReports).sort();
   if (loadedYears.length === 0) { container.innerHTML = ''; return; }
