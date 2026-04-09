@@ -4818,18 +4818,7 @@ function updateTrafficLight() {
     }
   }
 
-  // Сортировка баннеров: красные первые, потом жёлтые, потом зелёные, потом серые
-  const container = document.getElementById('scoring-fns-indicators');
-  if (container) {
-    const order = {red: 0, yellow: 1, green: 2, gray: 3};
-    const banners = Array.from(container.querySelectorAll('.tl-banner'));
-    banners.sort((a, b) => {
-      const la = a.getAttribute('data-tl-level') || 'gray';
-      const lb = b.getAttribute('data-tl-level') || 'gray';
-      return (order[la] || 3) - (order[lb] || 3);
-    });
-    banners.forEach(b => container.appendChild(b));
-  }
+  // Баннеры критериев выводятся строго по порядку (1→12), без пересортировки
 
   // Store result for calculateScoring to pick up
   window._trafficLightResult = overall;
