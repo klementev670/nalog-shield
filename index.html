@@ -4270,8 +4270,9 @@ function updateTrafficLight() {
         profitCards.push({value: (np / 1000).toFixed(0) + ' тыс.', label: y + ' год', color: isLoss ? '#ef4444' : '#22c55e'});
       }
     } else {
-      if (!isNaN(p1)) profitCards.push({value: (p1 >= 0 ? '+' : '') + p1.toFixed(0), label: 'ПЕРИОД 1', color: p1 < 0 ? '#ef4444' : '#22c55e'});
-      if (!isNaN(p2)) profitCards.push({value: (p2 >= 0 ? '+' : '') + p2.toFixed(0), label: 'ПЕРИОД 2', color: p2 < 0 ? '#ef4444' : '#22c55e'});
+      var fmtProfit = function(v) { var abs = Math.abs(v); return (v >= 0 ? '+' : '-') + (abs >= 1e6 ? (abs / 1e6).toFixed(1) + ' млн' : abs >= 1e3 ? (abs / 1e3).toFixed(0) + ' тыс.' : abs.toFixed(0)); };
+      if (!isNaN(p1)) profitCards.push({value: fmtProfit(p1), label: (cd && cd.reportYear ? cd.reportYear + ' г.' : 'ПОСЛ. ПЕРИОД'), color: p1 < 0 ? '#ef4444' : '#22c55e'});
+      if (!isNaN(p2)) profitCards.push({value: fmtProfit(p2), label: (cd && cd.reportYear ? (cd.reportYear - 1) + ' г.' : 'ПРЕД. ПЕРИОД'), color: p2 < 0 ? '#ef4444' : '#22c55e'});
     }
     profitCards.push({value: vIcon2, label: lossYears === 0 ? 'ПРИБЫЛЬ' : 'УБЫТКИ: ' + lossYears, color: vColor2});
     criteriaLevels.push(level);
@@ -4542,42 +4543,43 @@ function updateTrafficLight() {
     });
   }
 
-  // --- Критерий 8 — Выручка на сотрудника ---
+  // --- Критерий 8 — Выручка на сотрудника (из отчётности) ---
   if (revRub > 0 && emp5 > 0) {
     const revPerEmp = revRub / emp5 / 1000000; // в млн
-    const indKey8 = document.getElementById('s-industry') ? document.getElementById('s-industry').value : 'other';
-    const normRevPerEmp = REVENUE_PER_EMPLOYEE_NORMS[normInd(indKey8)] || REVENUE_PER_EMPLOYEE_NORMS['other'];
-    const ratio8 = revPerEmp / normRevPerEmp;
+    // Оценка по абсолютным порогам (практика ФНС: признаки "технической" компании)
+    // Источник: данные выручки и численности из отчётности компании
     let level8;
-    if (ratio8 <= 2.5) level8 = 'green';
-    else if (ratio8 <= 5) level8 = 'yellow';
-    else level8 = 'red';
-    // Также проверяем «техничку»: мало людей + большая выручка
-    if (emp5 < 3 && revRub / 1e6 > 10) level8 = 'red';
-    else if (emp5 < 5 && revRub / 1e6 > 30) level8 = 'red';
+    if (emp5 < 3 && revRub / 1e6 > 10) level8 = 'red';       // <3 чел + >10 млн = техничка
+    else if (emp5 < 5 && revRub / 1e6 > 30) level8 = 'red';   // <5 чел + >30 млн = техничка
+    else if (revPerEmp > 20) level8 = 'red';                    // >20 млн/чел = аномалия
+    else if (revPerEmp > 10) level8 = 'yellow';                 // >10 млн/чел = внимание
+    else level8 = 'green';
     const vC8 = level8 === 'green' ? '#22c55e' : level8 === 'yellow' ? '#CA8A04' : '#ef4444';
     const vI8 = level8 === 'green' ? '\u2713' : level8 === 'yellow' ? '\u26A0' : '\u2717';
+    const fotYear = sal > 0 ? (sal * 1000 * emp5 * 12) : 0;
+    const fotPct = fotYear > 0 && revRub > 0 ? (fotYear / revRub * 100) : 0;
     criteriaLevels.push(level8);
     setTrafficLightIndicator(8, level8, {
-      subtitle: 'Аномально высокая выручка на одного сотрудника — признак «технической» компании или неполного оформления персонала. Один из ключевых триггеров проверки.',
-      context: '<b>Формула:</b> Выручка / численность сотрудников<br><b>Среднеотраслевая норма:</b> ' + normRevPerEmp.toFixed(1) + ' млн/чел.',
+      subtitle: 'Аномально высокая выручка на одного сотрудника — признак «технической» компании или неполного оформления персонала. Анализ на основе данных из отчётности.',
+      context: '<b>Источник данных:</b> выручка и численность из отчётности компании (ФНС / бухотчётность)<br><b>Формула:</b> выручка / среднесписочная численность',
       cards: [
         {value: revPerEmp.toFixed(1) + ' млн', label: 'ВЫРУЧКА/СОТРУДНИК', color: vC8},
-        {value: normRevPerEmp.toFixed(1) + ' млн', label: 'НОРМА ОТРАСЛИ', color: 'var(--navy)'},
         {value: emp5 + ' чел.', label: 'ЧИСЛЕННОСТЬ', color: emp5 < 5 ? '#CA8A04' : 'var(--navy)'},
+        {value: (revRub / 1e6).toFixed(1) + ' млн', label: 'ВЫРУЧКА', color: 'var(--navy)'},
         {value: vI8, label: level8 === 'green' ? 'В НОРМЕ' : level8 === 'yellow' ? 'ВНИМАНИЕ' : 'РИСК', color: vC8}
       ],
       verdict: {text: level8 === 'green' ? 'НАГРУЗКА НА СОТРУДНИКА В НОРМЕ' : level8 === 'yellow' ? 'ПОВЫШЕННАЯ НАГРУЗКА — УМЕРЕННЫЙ РИСК' : 'АНОМАЛЬНАЯ ВЫРУЧКА НА СОТРУДНИКА — ВЫСОКИЙ РИСК', color: vC8, icon: vI8},
-      details: '<b>Выручка компании:</b> ' + (revRub > 1e6 ? (revRub / 1e6).toFixed(1) + ' млн' : revRub.toLocaleString('ru-RU')) + ' \u20BD<br>' +
-        '<b>Численность:</b> ' + emp5 + ' чел.<br>' +
-        '<b>Выручка на сотрудника:</b> ' + revPerEmp.toFixed(1) + ' млн \u20BD<br>' +
-        '<b>Среднеотраслевая норма:</b> ' + normRevPerEmp.toFixed(1) + ' млн \u20BD/чел.<br>' +
-        '<b>Превышение:</b> в ' + ratio8.toFixed(1) + ' раз' +
-        '<br><b style="color:' + vC8 + '">Рекомендация:</b> ' + (level8 === 'green' ? '<span style="color:#22c55e">Выручка на сотрудника соответствует отраслевым нормам — признаки «технической» компании отсутствуют.</span>' : emp5 < 5 ? 'Малая численность при высокой выручке — признак «технической» компании. Убедитесь, что весь персонал оформлен.' : 'Аномально высокая нагрузка на сотрудника. Проанализируйте структуру персонала и подготовьте обоснование высокой производительности.')
+      details: '<b>Выручка компании (из отчётности):</b> ' + (revRub / 1e6).toFixed(1) + ' млн \u20BD<br>' +
+        '<b>Среднесписочная численность:</b> ' + emp5 + ' чел.<br>' +
+        '<b>Выручка на сотрудника:</b> ' + revPerEmp.toFixed(1) + ' млн \u20BD/чел.<br>' +
+        (fotYear > 0 ? '<b>Расчётный ФОТ:</b> ' + (fotYear / 1e6).toFixed(1) + ' млн \u20BD/год (' + fotPct.toFixed(1) + '% от выручки)<br>' : '') +
+        '<b>Пороги:</b> до 10 млн/чел. — норма | 10-20 млн — внимание | >20 млн — аномалия<br>' +
+        (emp5 < 5 ? '<b>Дополнительный фактор:</b> численность менее 5 чел. при значительной выручке — признак «технической» компании<br>' : '') +
+        '<b style="color:' + vC8 + '">Рекомендация:</b> ' + (level8 === 'green' ? '<span style="color:#22c55e">Выручка на сотрудника в пределах нормы — признаки «технической» компании отсутствуют.</span>' : emp5 < 5 ? 'Малая численность при высокой выручке — признак «технической» компании. Убедитесь, что весь персонал оформлен в штат.' : 'Аномально высокая нагрузка на сотрудника. Подготовьте обоснование (автоматизация, специфика отрасли, сезонность).')
     });
   } else {
     criteriaLevels.push('gray');
-    setTrafficLightIndicator(8, 'gray', {subtitle: 'Выручка на одного сотрудника — выявление аномалий.', context: '', cards: [{value: '—', label: 'ВЫРУЧКА/СОТР.', color: 'var(--gray)'}, {value: '—', label: 'НОРМА', color: 'var(--gray)'}], verdict: {text: 'ДАННЫЕ НЕ ЗАГРУЖЕНЫ', color: 'var(--gray)', icon: '—'}, details: 'Загрузите данные компании (выручка и численность) для расчёта.'});
+    setTrafficLightIndicator(8, 'gray', {subtitle: 'Выручка на одного сотрудника — выявление аномалий.', context: '', cards: [{value: '—', label: 'ВЫРУЧКА/СОТР.', color: 'var(--gray)'}, {value: '—', label: 'ЧИСЛ.', color: 'var(--gray)'}], verdict: {text: 'ДАННЫЕ НЕ ЗАГРУЖЕНЫ', color: 'var(--gray)', icon: '—'}, details: 'Загрузите данные компании (выручка и численность) для расчёта.'});
   }
 
   // --- Критерий 9 — Дробление бизнеса (по анкете) ---
