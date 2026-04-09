@@ -912,6 +912,12 @@ body{font-family:'Montserrat',sans-serif;background:var(--light-bg);color:var(--
       <input type="hidden" id="s-rentab" value="">
     </div>
 
+    <!-- РЕЗУЛЬТАТ АНАЛИЗА — главный вывод сверху -->
+    <div class="result-panel" id="scoring-result">
+      <div class="card"><div class="card-title"><div class="icon">R</div> РЕЗУЛЬТАТ АНАЛИЗА</div><div class="score-display"><div class="score-circle" id="score-circle"><div class="sv" id="score-value">0</div><div class="sm">из 100</div></div><div><div class="score-label" id="score-label">---</div><div class="score-desc" id="score-desc"></div></div></div><div class="risk-list" id="risk-list"></div><button class="save-btn" id="saveScoringBtn" onclick="saveAnalysis('scoring')">&#128190; Сохранить результат</button><button class="save-btn" onclick="generateReportPDF()" style="margin-left:8px;background:var(--orange)">&#128196; Скачать PDF-отчёт</button></div>
+      <div class="card"><div class="card-title"><div class="icon">!</div> РЕКОМЕНДАЦИИ</div><div id="recommendations"></div></div>
+    </div>
+
     <div class="card" id="fns2026-card">
       <div class="card-title"><div class="icon" style="background:linear-gradient(135deg,#1e2d54,#3d5499)">&#9878;</div> ОЦЕНКА ПО КРИТЕРИЯМ ФНС</div>
 
@@ -1449,11 +1455,6 @@ body{font-family:'Montserrat',sans-serif;background:var(--light-bg);color:var(--
     </div>
     <div class="result-panel" id="scoring-batch-result"><div class="card"><div class="card-title"><div class="icon">R</div> ПАКЕТНЫЙ АНАЛИЗ</div><div class="batch-summary" id="scoring-batch-summary"></div><div class="batch-table-wrap"><table class="batch-table" id="scoring-batch-table"></table></div><div style="text-align:right;margin-top:12px"><button class="btn btn-sm btn-secondary" onclick="exportScoringResults()">&#8595; ЭКСПОРТ CSV</button></div></div></div>
   </div>
-  <div class="result-panel" id="scoring-result">
-    <div class="card"><div class="card-title"><div class="icon">R</div> РЕЗУЛЬТАТ АНАЛИЗА</div><div class="score-display"><div class="score-circle" id="score-circle"><div class="sv" id="score-value">0</div><div class="sm">из 100</div></div><div><div class="score-label" id="score-label">---</div><div class="score-desc" id="score-desc"></div></div></div><div class="risk-list" id="risk-list"></div><button class="save-btn" id="saveScoringBtn" onclick="saveAnalysis('scoring')">&#128190; Сохранить результат</button><button class="save-btn" onclick="generateReportPDF()" style="margin-left:8px;background:var(--orange)">&#128196; Скачать PDF-отчёт</button></div>
-    <div class="card"><div class="card-title"><div class="icon">!</div> РЕКОМЕНДАЦИИ</div><div id="recommendations"></div></div>
-  </div>
-
   <div class="card" style="display:none" id="twin-behavior-card">
     <div class="card-title"><div class="icon">!</div> ПОВЕДЕНЧЕСКИЙ АНАЛИЗ (КАК ВИДИТ ФНС)</div>
     <p style="font-size:12px;color:var(--gray);margin-bottom:14px;">Алгоритм ФНС оценивает не документы, а поведение. Ниже &mdash; анализ цифрового следа по 10 критериям АСК НДС-3 и АИС &laquo;Налог-3&raquo;. Для каждого критерия указан <strong>источник данных</strong> и <strong>логика оценки ФНС</strong>. Зелёные критерии — в норме.</p>
