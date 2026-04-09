@@ -8467,6 +8467,21 @@ function calculateScoring() {
     'Критические отклонения — срочно приведите учёт в соответствие.'
   ]);
 
+  // Сортировка рисков по номеру критерия (от 1 до 12), без номера — в конец
+  result.risks.sort(function(a, b) {
+    var getOrder = function(t) {
+      var m = t.match(/Критерий\s*(\d+)/i);
+      if (m) return parseInt(m[1]);
+      // Для рисков без номера критерия — определяем по ключевым словам
+      if (/зарплат/i.test(t) || /МРОТ/i.test(t)) return 5;
+      if (/выручк.*чел/i.test(t) || /техничк/i.test(t)) return 8;
+      if (/самозанят/i.test(t) || /ГПХ/i.test(t)) return 7;
+      if (/контрагент/i.test(t)) return 10;
+      if (/рентабельн/i.test(t)) return 6;
+      return 99;
+    };
+    return getOrder(a.text) - getOrder(b.text);
+  });
   document.getElementById('risk-list').innerHTML = result.risks.map(r => `<div class="risk-item ${r.level}"><div class="risk-dot"></div>${r.text}</div>`).join('');
 
   const recs = [];
