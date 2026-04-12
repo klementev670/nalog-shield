@@ -5,9 +5,45 @@
       "firebase.json",
       "firestore.rules",
       ".firebaserc",
-      "**/node_modules/**"
+      "**/node_modules/**",
+      "proxy.js",
+      "render.yaml",
+      "package.json",
+      "pb_parser/**"
+    ],
+    "headers": [
+      {
+        "source": "/robots.txt",
+        "headers": [
+          { "key": "Content-Type", "value": "text/plain; charset=utf-8" }
+        ]
+      },
+      {
+        "source": "/sitemap.xml",
+        "headers": [
+          { "key": "Content-Type", "value": "application/xml; charset=utf-8" }
+        ]
+      },
+      {
+        "source": "/llms.txt",
+        "headers": [
+          { "key": "Content-Type", "value": "text/plain; charset=utf-8" }
+        ]
+      }
     ],
     "rewrites": [
+      {
+        "source": "/robots.txt",
+        "destination": "/robots.txt"
+      },
+      {
+        "source": "/sitemap.xml",
+        "destination": "/sitemap.xml"
+      },
+      {
+        "source": "/llms.txt",
+        "destination": "/llms.txt"
+      },
       {
         "source": "**",
         "destination": "/index.html"

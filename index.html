@@ -185,7 +185,7 @@ body{font-family:'Montserrat',sans-serif;background:var(--light-bg);color:var(--
 .btn-secondary{background:var(--navy);color:#fff}
 .btn-secondary:hover{background:var(--navy-light)}
 .btn-sm{padding:8px 18px;font-size:14px;border-radius:8px}
-.result-panel{display:none;margin-top:20px;animation:fadeIn .5s}.result-panel.visible{display:block}
+.result-panel{display:none;margin-top:20px;animation:fadeIn .5s}.result-panel.visible{display:block}#scoring-result.visible{display:none!important}
 @keyframes fadeIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
 .score-display{display:flex;align-items:center;gap:28px;margin-bottom:20px}
 .score-circle{width:120px;height:120px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;flex-shrink:0;box-shadow:0 8px 30px rgba(0,0,0,.15)}
@@ -912,64 +912,7 @@ body{font-family:'Montserrat',sans-serif;background:var(--light-bg);color:var(--
       <input type="hidden" id="s-rentab" value="">
     </div>
 
-    <!-- РЕЗУЛЬТАТ АНАЛИЗА — главный вывод сверху -->
-    <div class="result-panel" id="scoring-result">
-      <div class="card"><div class="card-title"><div class="icon">R</div> РЕЗУЛЬТАТ АНАЛИЗА</div><div class="score-display"><div class="score-circle" id="score-circle"><div class="sv" id="score-value">0</div><div class="sm">из 100</div></div><div><div class="score-label" id="score-label">---</div><div class="score-desc" id="score-desc"></div></div></div><div class="risk-list" id="risk-list"></div><button class="save-btn" id="saveScoringBtn" onclick="saveAnalysis('scoring')">&#128190; Сохранить результат</button><button class="save-btn" onclick="generateReportPDF()" style="margin-left:8px;background:var(--orange)">&#128196; Скачать PDF-отчёт</button></div>
-      <div class="card"><div class="card-title"><div class="icon">!</div> РЕКОМЕНДАЦИИ</div><div id="recommendations"></div></div>
-    </div>
-
-    <div style="text-align:center;margin-top:12px"><button class="btn btn-primary" onclick="calculateScoring()">ПЕРЕСЧИТАТЬ СКОРИНГ</button></div>
-
-    <!-- Анкета: данные для оценки (используется и светофором, и балльной оценкой) -->
-    <div class="card" style="margin-top:16px">
-      <div class="card-title"><div class="icon" style="background:linear-gradient(135deg,#CA8A04,#EAB308)">&#9998;</div> ДОПОЛНИТЕЛЬНЫЕ ДАННЫЕ ДЛЯ ОЦЕНКИ</div>
-      <div style="font-size:11px;color:#64748b;line-height:1.6;margin-bottom:14px">Отметьте все, что относится к вашей компании. Эти данные учитываются в светофоре налоговых рисков и балльной оценке ФНС.</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px" id="traffic-light-checkboxes">
-        <!-- Дробление бизнеса -->
-        <div style="border-radius:12px;border:2px solid #E2E8F0;overflow:hidden">
-          <div style="padding:10px 14px;background:rgba(46,64,120,.04);font-size:11px;font-weight:700;color:var(--navy);letter-spacing:.5px;border-bottom:1px solid #E2E8F0">&#9878; ДРОБЛЕНИЕ БИЗНЕСА</div>
-          <div style="padding:8px 12px;display:flex;flex-direction:column;gap:2px">
-            <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-1"><input type="checkbox" id="tl-chk-1" data-tl-group="9" style="accent-color:#ef4444;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Несколько юридических лиц (группа компаний)</span></label>
-            <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-3"><input type="checkbox" id="tl-chk-3" data-tl-group="9" style="accent-color:#CA8A04;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Руководитель в нескольких фирмах на ОСНО</span></label>
-            <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-4"><input type="checkbox" id="tl-chk-4" data-tl-group="9" style="accent-color:#ef4444;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Руководитель в нескольких фирмах на УСН/патенте</span></label>
-          </div>
-        </div>
-        <!-- Контрагенты -->
-        <div style="border-radius:12px;border:2px solid #E2E8F0;overflow:hidden">
-          <div style="padding:10px 14px;background:rgba(46,64,120,.04);font-size:11px;font-weight:700;color:var(--navy);letter-spacing:.5px;border-bottom:1px solid #E2E8F0">&#128101; КОНТРАГЕНТЫ</div>
-          <div style="padding:8px 12px;display:flex;flex-direction:column;gap:2px">
-            <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-5"><input type="checkbox" id="tl-chk-5" data-tl-group="10" style="accent-color:#ef4444;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Один крупный клиент (&gt;50% выручки)</span></label>
-            <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-6"><input type="checkbox" id="tl-chk-6" data-tl-group="10" style="accent-color:#ef4444;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Один крупный поставщик (&gt;50% закупок)</span></label>
-            <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-8"><input type="checkbox" id="tl-chk-8" data-tl-group="10" style="accent-color:#ef4444;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Частая смена контрагентов (&gt;50% за год)</span></label>
-          </div>
-        </div>
-        <!-- Организация -->
-        <div style="border-radius:12px;border:2px solid #E2E8F0;overflow:hidden">
-          <div style="padding:10px 14px;background:rgba(46,64,120,.04);font-size:11px;font-weight:700;color:var(--navy);letter-spacing:.5px;border-bottom:1px solid #E2E8F0">&#128270; ОРГАНИЗАЦИЯ</div>
-          <div style="padding:8px 12px;display:flex;flex-direction:column;gap:2px">
-            <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-2"><input type="checkbox" id="tl-chk-2" data-tl-group="11" style="accent-color:#CA8A04;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Бухгалтер ведёт несколько компаний</span></label>
-            <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-7"><input type="checkbox" id="tl-chk-7" data-tl-group="11" style="accent-color:#CA8A04;width:13px;height:13px;flex-shrink:0"><span style="flex:1">ЭЦП находится у бухгалтера</span></label>
-            <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-9"><input type="checkbox" id="tl-chk-9" data-tl-group="11" style="accent-color:#CA8A04;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Частые требования/запросы из ФНС</span></label>
-            <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-10"><input type="checkbox" id="tl-chk-10" data-tl-group="11" style="accent-color:#ef4444;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Нет офиса / склада / оборудования</span></label>
-          </div>
-        </div>
-        <!-- Расхождения НДС -->
-        <div style="border-radius:12px;border:2px solid #E2E8F0;overflow:hidden">
-          <div style="padding:10px 14px;background:rgba(46,64,120,.04);font-size:11px;font-weight:700;color:var(--navy);letter-spacing:.5px;border-bottom:1px solid #E2E8F0">&#9888; РАСХОЖДЕНИЯ НДС</div>
-          <div style="padding:8px 12px;display:flex;flex-direction:column;gap:2px">
-            <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-11"><input type="checkbox" id="tl-chk-11" data-tl-group="12" style="accent-color:#ef4444;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Неотработанные расхождения по НДС &gt;0,65% от вычетов (АСК НДС-2)</span></label>
-          </div>
-        </div>
-      </div>
-      <!-- Регион для НДС -->
-      <div style="padding:10px 0 4px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-        <label style="font-size:11px;font-weight:600;color:var(--navy)">Регион для НДС:</label>
-        <select id="tl-nds-region" style="padding:5px 10px;border:2px solid #E2E8F0;border-radius:8px;font-family:'Montserrat',sans-serif;font-size:12px;color:var(--navy);max-width:280px"></select>
-      </div>
-    </div>
-
     <div class="card" id="fns2026-card">
-      <div class="card-title"><div class="icon" style="background:linear-gradient(135deg,#1e2d54,#3d5499)">&#9878;</div> ОЦЕНКА ПО КРИТЕРИЯМ ФНС</div>
 
       <!-- Секция 1: Светофор налоговых рисков -->
       <details open>
@@ -980,6 +923,52 @@ body{font-family:'Montserrat',sans-serif;background:var(--light-bg);color:var(--
         </summary>
 
 
+        <!-- Анкета: данные для оценки -->
+        <div style="margin:16px 0 8px">
+          <div style="font-size:11px;color:#64748b;line-height:1.6;margin-bottom:14px">Отметьте все, что относится к вашей компании. Эти данные учитываются в светофоре налоговых рисков и балльной оценке ФНС.</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px" id="traffic-light-checkboxes">
+            <!-- Дробление бизнеса -->
+            <div style="border-radius:12px;border:2px solid #E2E8F0;overflow:hidden">
+              <div style="padding:10px 14px;background:rgba(46,64,120,.04);font-size:11px;font-weight:700;color:var(--navy);letter-spacing:.5px;border-bottom:1px solid #E2E8F0">&#9878; ДРОБЛЕНИЕ БИЗНЕСА</div>
+              <div style="padding:8px 12px;display:flex;flex-direction:column;gap:2px">
+                <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-1"><input type="checkbox" id="tl-chk-1" data-tl-group="9" style="accent-color:#ef4444;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Несколько юридических лиц (группа компаний)</span></label>
+                <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-3"><input type="checkbox" id="tl-chk-3" data-tl-group="9" style="accent-color:#CA8A04;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Руководитель в нескольких фирмах на ОСНО</span></label>
+                <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-4"><input type="checkbox" id="tl-chk-4" data-tl-group="9" style="accent-color:#ef4444;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Руководитель в нескольких фирмах на УСН/патенте</span></label>
+              </div>
+            </div>
+            <!-- Контрагенты -->
+            <div style="border-radius:12px;border:2px solid #E2E8F0;overflow:hidden">
+              <div style="padding:10px 14px;background:rgba(46,64,120,.04);font-size:11px;font-weight:700;color:var(--navy);letter-spacing:.5px;border-bottom:1px solid #E2E8F0">&#128101; КОНТРАГЕНТЫ</div>
+              <div style="padding:8px 12px;display:flex;flex-direction:column;gap:2px">
+                <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-5"><input type="checkbox" id="tl-chk-5" data-tl-group="10" style="accent-color:#ef4444;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Один крупный клиент (&gt;50% выручки)</span></label>
+                <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-6"><input type="checkbox" id="tl-chk-6" data-tl-group="10" style="accent-color:#ef4444;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Один крупный поставщик (&gt;50% закупок)</span></label>
+                <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-8"><input type="checkbox" id="tl-chk-8" data-tl-group="10" style="accent-color:#ef4444;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Частая смена контрагентов (&gt;50% за год)</span></label>
+              </div>
+            </div>
+            <!-- Организация -->
+            <div style="border-radius:12px;border:2px solid #E2E8F0;overflow:hidden">
+              <div style="padding:10px 14px;background:rgba(46,64,120,.04);font-size:11px;font-weight:700;color:var(--navy);letter-spacing:.5px;border-bottom:1px solid #E2E8F0">&#128270; ОРГАНИЗАЦИЯ</div>
+              <div style="padding:8px 12px;display:flex;flex-direction:column;gap:2px">
+                <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-2"><input type="checkbox" id="tl-chk-2" data-tl-group="11" style="accent-color:#CA8A04;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Бухгалтер ведёт несколько компаний</span></label>
+                <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-7"><input type="checkbox" id="tl-chk-7" data-tl-group="11" style="accent-color:#CA8A04;width:13px;height:13px;flex-shrink:0"><span style="flex:1">ЭЦП находится у бухгалтера</span></label>
+                <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-9"><input type="checkbox" id="tl-chk-9" data-tl-group="11" style="accent-color:#CA8A04;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Частые требования/запросы из ФНС</span></label>
+                <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-10"><input type="checkbox" id="tl-chk-10" data-tl-group="11" style="accent-color:#ef4444;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Нет офиса / склада / оборудования</span></label>
+              </div>
+            </div>
+            <!-- Расхождения НДС -->
+            <div style="border-radius:12px;border:2px solid #E2E8F0;overflow:hidden">
+              <div style="padding:10px 14px;background:rgba(46,64,120,.04);font-size:11px;font-weight:700;color:var(--navy);letter-spacing:.5px;border-bottom:1px solid #E2E8F0">&#9888; РАСХОЖДЕНИЯ НДС</div>
+              <div style="padding:8px 12px;display:flex;flex-direction:column;gap:2px">
+                <label style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:11px;cursor:pointer" id="tl-chk-row-11"><input type="checkbox" id="tl-chk-11" data-tl-group="12" style="accent-color:#ef4444;width:13px;height:13px;flex-shrink:0"><span style="flex:1">Неотработанные расхождения по НДС &gt;0,65% от вычетов (АСК НДС-2)</span></label>
+              </div>
+            </div>
+          </div>
+          <!-- Регион для НДС -->
+          <div style="padding:10px 0 4px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <label style="font-size:11px;font-weight:600;color:var(--navy)">Регион для НДС:</label>
+            <select id="tl-nds-region" style="padding:5px 10px;border:2px solid #E2E8F0;border-radius:8px;font-family:'Montserrat',sans-serif;font-size:12px;color:var(--navy);max-width:280px"></select>
+          </div>
+        </div>
         <!-- Кнопка Рассчитать -->
         <div style="text-align:center;padding:16px 0">
           <button onclick="runTrafficLightAnalysis()" style="padding:14px 48px;border:none;border-radius:12px;background:linear-gradient(135deg,var(--navy),#3d5499);color:#fff;font-family:'Bebas Neue',sans-serif;font-size:18px;letter-spacing:1.5px;cursor:pointer;box-shadow:0 6px 20px rgba(30,45,84,.35);transition:all .2s" onmouseover="this.style.transform='scale(1.04)';this.style.boxShadow='0 8px 28px rgba(30,45,84,.45)'" onmouseout="this.style.transform='scale(1)';this.style.boxShadow='0 6px 20px rgba(30,45,84,.35)'">&#9878; РАССЧИТАТЬ СВЕТОФОР</button>
@@ -1437,6 +1426,22 @@ body{font-family:'Montserrat',sans-serif;background:var(--light-bg);color:var(--
         </div>
       </details>
 
+    </div>
+
+    <div style="text-align:center;margin-top:12px"><button class="btn btn-primary" onclick="calculateScoring()">ПЕРЕСЧИТАТЬ СКОРИНГ</button></div>
+
+    <!-- Скрытые элементы для совместимости с JS (score-circle, risk-list и др.) -->
+    <div class="result-panel" id="scoring-result" style="display:none">
+      <div class="card">
+        <div class="score-display">
+          <div class="score-circle" id="score-circle"><div class="sv" id="score-value">0</div><div class="sm">из 100</div></div>
+          <div><div class="score-label" id="score-label">---</div><div class="score-desc" id="score-desc"></div></div>
+        </div>
+        <div class="risk-list" id="risk-list"></div>
+        <button class="save-btn" id="saveScoringBtn" onclick="saveAnalysis('scoring')" style="display:none">Сохранить</button>
+        <button class="save-btn" onclick="generateReportPDF()" style="display:none">PDF</button>
+      </div>
+      <div class="card"><div class="card-title"><div class="icon">!</div> РЕКОМЕНДАЦИИ</div><div id="recommendations"></div></div>
     </div>
 
   </div>
@@ -2025,6 +2030,9 @@ body{font-family:'Montserrat',sans-serif;background:var(--light-bg);color:var(--
 
 <!-- ===== JAVASCRIPT ===== -->
 <script>
+// Безопасный доступ к DOM-элементам: никогда не возвращает null
+const _dummyEl = document.createElement('div');
+function $el(id) { return document.getElementById(id) || _dummyEl; }
 // ===== ДЕМО-РЕЖИМ, АВТОРИЗАЦИЯ И ПОДПИСКА =====
 let pendingAction = null;
 let userSubscription = { plan: 'free', checksRemaining: 1, reportsRemaining: 0 };
@@ -3488,9 +3496,9 @@ function updateSummaryCard() {
   try {
     const fns = calculateFNS2026();
     if (fns.stage1Pass !== null) {
-      document.getElementById('summary-fns2026-score').textContent = fns.stage2Score;
-      document.getElementById('summary-fns2026-max').textContent = 'из ' + fns.stage2Max;
-      const s1el = document.getElementById('summary-fns2026-stage1');
+      $el('summary-fns2026-score').textContent = fns.stage2Score;
+      $el('summary-fns2026-max').textContent = 'из ' + fns.stage2Max;
+      const s1el = $el('summary-fns2026-stage1');
       if (fns.stage1Pass) {
         s1el.textContent = 'Этап 1: ПРОЙДЕН \u2713';
         s1el.style.background = 'rgba(34,197,94,.12)'; s1el.style.color = '#16A34A';
@@ -3498,24 +3506,24 @@ function updateSummaryCard() {
         s1el.textContent = 'Этап 1: НЕ ПРОЙДЕН \u2717';
         s1el.style.background = 'rgba(239,68,68,.12)'; s1el.style.color = '#DC2626';
       }
-      const scoreEl = document.getElementById('summary-fns2026-score');
+      const scoreEl = $el('summary-fns2026-score');
       const pct = fns.stage2Score / fns.stage2Max * 100;
       scoreEl.style.color = pct >= 75 ? 'var(--green)' : pct >= 50 ? '#CA8A04' : 'var(--red)';
       const failedS1 = fns.stage1Results.filter(c => !c.pass).slice(0, 2);
       const failedS2 = fns.stage2Results.filter(c => !c.pass).slice(0, 2);
       const topRisks = [...failedS1.map(c => c.label), ...failedS2.map(c => c.label)].slice(0, 2);
-      document.getElementById('summary-fns2026-risks').innerHTML = topRisks.map(r =>
+      $el('summary-fns2026-risks').innerHTML = topRisks.map(r =>
         '<div style="padding:4px 8px;border-radius:6px;background:rgba(239,68,68,.06);border-left:2px solid var(--red);margin-bottom:4px;color:var(--navy)">' + r + '</div>'
       ).join('');
     }
   } catch(e) { console.log('[SUMMARY] FNS2026 error:', e.message); }
 
   // 2. Risk Score ВНП
-  const twinScore = parseInt(document.getElementById('twin-score-val')?.textContent) || 0;
-  document.getElementById('summary-vnp-score').textContent = twinScore;
-  const vnpCircle = document.getElementById('summary-vnp-circle');
+  const twinScore = parseInt($el('twin-score-val').textContent) || 0;
+  $el('summary-vnp-score').textContent = twinScore;
+  const vnpCircle = $el('summary-vnp-circle');
   vnpCircle.style.background = twinScore <= 25 ? 'var(--green)' : twinScore <= 50 ? '#CA8A04' : twinScore <= 75 ? 'var(--orange)' : 'var(--red)';
-  const vnpLabel = document.getElementById('summary-vnp-label');
+  const vnpLabel = $el('summary-vnp-label');
   vnpLabel.textContent = twinScore <= 25 ? 'Низкий риск' : twinScore <= 50 ? 'Средний риск' : twinScore <= 75 ? 'Высокий риск' : 'Критический риск';
   vnpLabel.style.color = twinScore <= 25 ? 'var(--green)' : twinScore <= 50 ? '#CA8A04' : 'var(--red)';
 
@@ -3532,12 +3540,12 @@ function updateSummaryCard() {
   if (!hasTax && hasIncome) { techScore += 15; techRisks.push('Нет уплаченных налогов при наличии дохода'); }
   if (ageYears < 1) { techScore += 15; techRisks.push('Компания менее 1 года'); }
   if (cd.arrears > 0) { techScore += 10; techRisks.push('Задолженность по налогам'); }
-  const techIcon = document.getElementById('summary-tech-icon');
-  const techLabel = document.getElementById('summary-tech-label');
+  const techIcon = $el('summary-tech-icon');
+  const techLabel = $el('summary-tech-label');
   if (techScore <= 10) { techIcon.innerHTML = '&#128737;'; techLabel.textContent = 'НИЗКИЙ'; techLabel.style.color = 'var(--green)'; }
   else if (techScore <= 30) { techIcon.innerHTML = '&#9888;'; techLabel.textContent = 'СРЕДНИЙ'; techLabel.style.color = '#CA8A04'; }
   else { techIcon.innerHTML = '&#128680;'; techLabel.textContent = 'ВЫСОКИЙ'; techLabel.style.color = 'var(--red)'; }
-  document.getElementById('summary-tech-risks').innerHTML = techRisks.slice(0, 2).map(r =>
+  $el('summary-tech-risks').innerHTML = techRisks.slice(0, 2).map(r =>
     '<div style="padding:4px 8px;border-radius:6px;background:rgba(239,68,68,.06);border-left:2px solid var(--red);margin-bottom:4px;color:var(--navy)">' + r + '</div>'
   ).join('') || '<div style="padding:4px 8px;border-radius:6px;background:rgba(34,197,94,.06);border-left:2px solid var(--green);color:#16A34A">Признаков фиктивности не обнаружено</div>';
 
@@ -4818,6 +4826,52 @@ function updateTrafficLight() {
 }
 
 // Кнопка «Рассчитать светофор» — показывает баннеры и итог
+function initBannerCollapse() {
+  document.querySelectorAll('.tl-banner').forEach(banner => {
+    if (banner.dataset.collapseInit) return;
+    banner.dataset.collapseInit = '1';
+
+    const header = banner.firstElementChild;
+    if (!header) return;
+
+    // Стрелка рядом с названием критерия
+    const titleSpan = header.querySelector('[style*="Bebas Neue"]');
+    const arrow = document.createElement('span');
+    arrow.className = 'tl-banner-arrow';
+    arrow.innerHTML = '&#9660;';
+    arrow.style.cssText = 'font-size:10px;color:#94a3b8;transition:transform 0.3s ease;display:inline-block;margin-left:8px;flex-shrink:0;vertical-align:middle;';
+    if (titleSpan) titleSpan.after(arrow);
+
+    // Оборачиваем весь контент (кроме заголовка) в коллапс-блок
+    const body = document.createElement('div');
+    body.className = 'tl-banner-body';
+    [...banner.children].slice(1).forEach(el => body.appendChild(el));
+    banner.appendChild(body);
+
+    // Начальное состояние — свёрнут
+    body.style.cssText = 'overflow:hidden;transition:max-height 0.35s ease,opacity 0.25s ease;max-height:0;opacity:0;';
+    body.dataset.open = '0';
+    arrow.style.transform = 'rotate(-90deg)';
+
+    // Клик по заголовку — разворачивает/сворачивает
+    header.style.cursor = 'pointer';
+    header.style.userSelect = 'none';
+    header.addEventListener('click', () => {
+      if (body.dataset.open === '1') {
+        body.style.maxHeight = '0';
+        body.style.opacity = '0';
+        arrow.style.transform = 'rotate(-90deg)';
+        body.dataset.open = '0';
+      } else {
+        body.style.maxHeight = body.scrollHeight + 'px';
+        body.style.opacity = '1';
+        arrow.style.transform = 'rotate(0deg)';
+        body.dataset.open = '1';
+      }
+    });
+  });
+}
+
 function runTrafficLightAnalysis() {
   // Рассчитать все 12 критериев
   updateTrafficLight();
@@ -4828,6 +4882,8 @@ function runTrafficLightAnalysis() {
   if (result) result.style.display = 'block';
   if (detailsHeader) detailsHeader.style.display = 'block';
   if (indicators) indicators.style.display = 'flex';
+  // Инициализируем сворачиваемые критерии
+  initBannerCollapse();
   // Скролл к итоговому результату (вывод — первым)
   if (result) result.scrollIntoView({behavior:'smooth', block:'start'});
 }
@@ -5195,6 +5251,7 @@ function displayScore(circleId, valId, labelId, descId, score, texts) {
   const val = document.getElementById(valId);
   const label = document.getElementById(labelId);
   const desc = document.getElementById(descId);
+  if (!val || !circle || !label || !desc) return;
   val.textContent = score;
   if (score <= 25) { circle.style.background='linear-gradient(135deg,#16A34A,#22C55E)'; label.textContent='НИЗКИЙ РИСК'; label.style.color='#16A34A'; desc.textContent=texts[0]; }
   else if (score <= 50) { circle.style.background='linear-gradient(135deg,#CA8A04,#EAB308)'; label.textContent='СРЕДНИЙ РИСК'; label.style.color='#CA8A04'; desc.textContent=texts[1]; }
@@ -5544,8 +5601,10 @@ const TAX_BURDEN_NORMS_FULL = {
 // ===== ФУНКЦИИ НАЛОГОВОЙ НАГРУЗКИ =====
 function renderTaxBurdenCard(companyData) {
   const card = document.getElementById('twin-taxburden-card');
+  if (!card) return;
   card.style.display = 'block';
   const container = document.getElementById('twin-taxburden-result');
+  if (!container) return;
 
   // ИСТОЧНИК ИСТИНЫ: ОКВЭД из currentCompanyData (форма / API / pb.nalog.ru)
   const okvedCode = currentCompanyData ? currentCompanyData.okved : '';
@@ -5777,6 +5836,7 @@ function calculateRealTaxBurden() {
 
 function renderTaxBurdenNormsTable(highlightKey) {
   const tableContainer = document.getElementById('taxburden-norms-table');
+  if (!tableContainer) return;
   let h = '<table class="batch-table"><thead><tr><th>Вид деятельности</th><th>ОКВЭД</th><th>Налоговая нагрузка, %</th><th>Фискальная нагрузка по СВ (справочно), %</th></tr></thead><tbody>';
   for (const [key, val] of Object.entries(TAX_BURDEN_NORMS_FULL)) {
     const hl = key === highlightKey ? ' style="background:rgba(255,117,31,.12);font-weight:600"' : '';
@@ -5842,8 +5902,10 @@ function updateTaxBurdenNorms() {
 // ===== ФУНКЦИИ АНАЛИЗА УБЫТКОВ =====
 function renderLossesCard(companyData) {
   const card = document.getElementById('twin-losses-card');
+  if (!card) return;
   card.style.display = 'block';
   const container = document.getElementById('twin-losses-result');
+  if (!container) return;
 
   // Пытаемся рассчитать из реальных данных
   const realLosses = calculateRealLosses();
@@ -5967,12 +6029,14 @@ function calculateRealLosses() {
 }
 
 function recalcTaxBurdenIfReady() {
-  if (currentCompanyData) {
-    renderTaxBurdenCardFromCompanyData(currentCompanyData.inn || '');
-  }
-  if (window._lastLossYears !== undefined) {
-    renderLossesCard({ lossYears: window._lastLossYears });
-  }
+  try {
+    if (currentCompanyData) {
+      renderTaxBurdenCardFromCompanyData(currentCompanyData.inn || '');
+    }
+    if (window._lastLossYears !== undefined) {
+      renderLossesCard({ lossYears: window._lastLossYears });
+    }
+  } catch(e) { console.error('[recalcTaxBurden]', e); }
 }
 
 const OKVED_INDUSTRIES = {
@@ -6006,6 +6070,7 @@ const OKVED_INDUSTRIES = {
 function renderOkvedInfo(params) {
   const card = document.getElementById('twin-okved-card');
   const container = document.getElementById('twin-okved-info');
+  if (!card || !container) return;
   card.style.display = 'block';
 
   // ИСТОЧНИК ИСТИНЫ: данные из формы (pb.nalog.ru / API / ручной ввод)
@@ -7551,6 +7616,7 @@ function renderFSSPResults(procs) {
 
 function extractXMLMeta(xmlDoc) {
   // Извлекает метаданные из XML-файла ФНС: ИНН, наименование, год/период
+  if (!xmlDoc) return { inn: '', orgName: '', year: '', periodCode: '', quarter: '' };
   const xmlText = new XMLSerializer().serializeToString(xmlDoc);
   const allEls = xmlDoc.getElementsByTagName('*');
 
@@ -7752,18 +7818,62 @@ function showValidationResult(statusEl, validation, onAccept) {
 // ===== БУХГАЛТЕРСКАЯ ОТЧЁТНОСТЬ (XML) =====
 window.buhReports = {};
 
+function parseXMLSafe(text) {
+  // Парсит XML с проверкой на ошибки. Возвращает {doc, error}
+  const parser = new DOMParser();
+  const xmlDoc = parser.parseFromString(text, 'text/xml');
+  const parseError = xmlDoc.querySelector('parsererror');
+  if (parseError) {
+    return { doc: null, error: 'Невалидный XML-файл. Убедитесь, что файл не повреждён и является отчётностью в формате XML ФНС.' };
+  }
+  return { doc: xmlDoc, error: null };
+}
+
+function readFileAsXML(file, callback) {
+  // Читает файл с автоопределением кодировки (UTF-8 / windows-1251)
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    let text = e.target.result;
+    // Проверяем, указана ли кодировка windows-1251 в XML-декларации
+    const encodingMatch = text.match(/encoding\s*=\s*["']([\w-]+)["']/i);
+    const declaredEncoding = encodingMatch ? encodingMatch[1].toLowerCase() : '';
+    if (declaredEncoding === 'windows-1251' || declaredEncoding === 'cp1251') {
+      // Перечитываем файл в windows-1251
+      const reader2 = new FileReader();
+      reader2.onload = function(e2) { callback(e2.target.result); };
+      reader2.onerror = function() { callback(text); };
+      reader2.readAsText(file, 'windows-1251');
+      return;
+    }
+    // Если текст содержит символы замены (кодировка неверная), пробуем windows-1251
+    if (text.includes('\uFFFD') || (/[а-яА-ЯёЁ]/.test(text) === false && file.size > 100)) {
+      const reader2 = new FileReader();
+      reader2.onload = function(e2) { callback(e2.target.result); };
+      reader2.onerror = function() { callback(text); };
+      reader2.readAsText(file, 'windows-1251');
+      return;
+    }
+    callback(text);
+  };
+  reader.readAsText(file);
+}
+
 function handleBuhXML(file, year) {
   if (!file) return;
   const statusEl = document.getElementById('buh-' + year + '-status');
   const itemEl = document.getElementById('buh-' + year);
+  if (!statusEl) return;
   statusEl.textContent = 'Загрузка...';
   statusEl.style.color = 'var(--orange)';
 
-  const reader = new FileReader();
-  reader.onload = function(e) {
+  readFileAsXML(file, function(text) {
     try {
-      const parser = new DOMParser();
-      const xmlDoc = parser.parseFromString(e.target.result, 'text/xml');
+      const { doc: xmlDoc, error: parseErr } = parseXMLSafe(text);
+      if (parseErr || !xmlDoc) {
+        statusEl.textContent = 'Ошибка: ' + (parseErr || 'Не удалось распарсить XML');
+        statusEl.style.color = 'var(--red)';
+        return;
+      }
 
       // Валидация: проверяем ИНН и год
       const validation = validateXMLFile(xmlDoc, String(year), 'buh');
@@ -7772,81 +7882,332 @@ function handleBuhXML(file, year) {
         window.buhReports[year] = data;
         if (currentCompanyData && currentCompanyData.inn) saveFilesToCache(currentCompanyData.inn, 'buhReports', window.buhReports);
         autoSaveCompany();
-        statusEl.innerHTML = '\u2714 Загружено' + (validation.meta.orgName ? ' <span style="font-size:10px;color:var(--gray);font-weight:400">(' + validation.meta.orgName + ', ' + (validation.meta.year || year) + ')</span>' : '');
+        statusEl.innerHTML = '\u2714 Загружено' + (validation.meta && validation.meta.orgName ? ' <span style="font-size:10px;color:var(--gray);font-weight:400">(' + validation.meta.orgName + ', ' + (validation.meta.year || year) + ')</span>' : '');
         statusEl.style.color = 'var(--green)';
         statusEl.style.fontWeight = '700';
-        itemEl.classList.add('loaded');
-        renderBuhReport();
+        if (itemEl) itemEl.classList.add('loaded');
+        try { renderBuhReport(); } catch(re) { console.error('[renderBuhReport]', re); }
       });
     } catch(err) {
+      console.error('[BUH XML ERROR]', err);
       statusEl.textContent = 'Ошибка: ' + err.message;
       statusEl.style.color = 'var(--red)';
     }
-  };
-  reader.readAsText(file);
+  });
 }
 
 function parseBuhXML(xmlDoc, year) {
-  // Универсальный парсер бухотчётности ФНС XML
-  // Ищем значения по кодам строк баланса и ОФР
+  // Универсальный парсер бухотчётности ФНС XML (все форматы 1С, ФНС, СБИС и др.)
+  if (!xmlDoc) return { year: year };
+
+  const xmlText = new XMLSerializer().serializeToString(xmlDoc);
+  const allEls = xmlDoc.getElementsByTagName('*');
+
+  // Определяем множитель: в тыс. руб. (×1000) или в рублях (×1)
+  // Если в XML есть ЕдИзм="384" (тыс. руб.) или ОКЕИ="384" — умножаем на 1000
+  // Если "383" (руб.) — не умножаем
+  let multiplier = 1000; // по умолчанию тыс. руб.
+  if (/ОКЕИ\s*=\s*["']383["']|ЕдИзм\s*=\s*["']383["']/i.test(xmlText)) multiplier = 1;
+  if (/ОКЕИ\s*=\s*["']384["']|ЕдИзм\s*=\s*["']384["']/i.test(xmlText)) multiplier = 1000;
+
+  // Названия атрибутов, в которых может быть код строки
+  const codeAttrs = ['КодСтр', 'КодПок', 'Код', 'код', 'НомСтр'];
+  // Названия атрибутов, в которых может быть значение (по приоритету — «на конец периода»)
+  const valAttrs = [
+    'НаКонОтworthy', 'НаКонОтworthy', 'НаКонПер', 'НаКонОтworthy', 'НаКонГод',
+    'Графа3', 'Графа4', 'Графа5',
+    'СумОтworthy', 'СумОт', 'СумОтworthy',
+    'Сумма', 'СумНал', 'Значение', 'Знач',
+    'СумОт662', 'ЗаОтworthy', 'ЗаАналworthy',
+    'Стоимость', 'Итого'
+  ];
+
+  // Универсальный поиск значения по коду строки через DOM
   const getVal = (code) => {
-    // Ищем атрибуты КодСтр, КодПок или текстовое содержимое с кодом
-    const allEls = xmlDoc.getElementsByTagName('*');
     for (let i = 0; i < allEls.length; i++) {
       const el = allEls[i];
-      if (el.getAttribute('КодСтр') === code || el.getAttribute('КодПок') === code) {
-        // Ищем значения в атрибутах или вложенных элементах
-        const val = el.getAttribute('СумОт662') || el.getAttribute('Сумма') || el.getAttribute('НаКонОтworthy') ||
-                    el.getAttribute('СумОтworthy') || el.textContent;
-        const num = parseFloat((val || '').replace(/\s/g, '').replace(',', '.'));
-        return isNaN(num) ? 0 : num * 1000; // Обычно в тыс. руб.
+      if (!el || !el.attributes) continue;
+
+      // Проверяем, содержит ли элемент нужный код строки
+      let hasCode = false;
+      for (const ca of codeAttrs) {
+        if (el.getAttribute(ca) === code || el.getAttribute(ca) === String(parseInt(code))) {
+          hasCode = true;
+          break;
+        }
+      }
+      if (!hasCode) continue;
+
+      // Нашли элемент с нужным кодом — ищем числовое значение
+      // 1. Ищем в известных атрибутах
+      for (const va of valAttrs) {
+        const v = el.getAttribute(va);
+        if (v !== null && v !== '') {
+          const num = parseFloat(v.replace(/\s/g, '').replace(',', '.'));
+          if (!isNaN(num)) return num * multiplier;
+        }
+      }
+      // 2. Ищем в ЛЮБОМ атрибуте с числовым значением (кроме кода строки)
+      for (let j = 0; j < el.attributes.length; j++) {
+        const attr = el.attributes[j];
+        const aName = attr.name;
+        // Пропускаем атрибуты-коды и служебные
+        if (codeAttrs.includes(aName) || /^(xmlns|xsi|КодОКЕИ|ЕдИзм|ОКЕИ|Период|Год|ОтчетГод)$/i.test(aName)) continue;
+        const v = attr.value;
+        if (/^-?\d[\d\s.,]*$/.test(v.trim())) {
+          const num = parseFloat(v.replace(/\s/g, '').replace(',', '.'));
+          if (!isNaN(num) && num !== 0) return num * multiplier;
+        }
+      }
+      // 3. Ищем значение в дочерних элементах
+      const children = el.children;
+      if (children && children.length > 0) {
+        for (let c = 0; c < children.length; c++) {
+          const child = children[c];
+          // Ищем дочерний с «на конец» или первый с числовым значением
+          const txt = (child.textContent || '').trim();
+          if (txt && /^-?\d[\d\s.,]*$/.test(txt)) {
+            const num = parseFloat(txt.replace(/\s/g, '').replace(',', '.'));
+            if (!isNaN(num)) return num * multiplier;
+          }
+          // Или в атрибутах дочернего
+          for (const va of valAttrs) {
+            const v = child.getAttribute(va);
+            if (v !== null && v !== '') {
+              const num = parseFloat(v.replace(/\s/g, '').replace(',', '.'));
+              if (!isNaN(num)) return num * multiplier;
+            }
+          }
+        }
+      }
+      // 4. Текстовое содержимое самого элемента
+      const txt = (el.textContent || '').trim();
+      if (txt && /^-?\d[\d\s.,]*$/.test(txt)) {
+        const num = parseFloat(txt.replace(/\s/g, '').replace(',', '.'));
+        if (!isNaN(num)) return num * multiplier;
       }
     }
     return 0;
   };
 
-  // Альтернативный поиск по тексту XML
-  const xmlText = new XMLSerializer().serializeToString(xmlDoc);
+  // Резервный поиск через regex по тексту XML (для нестандартных форматов)
   const getByPattern = (code) => {
-    const regex = new RegExp('КодСтр["\']?\\s*=\\s*["\']?' + code + '["\']?[^>]*>([^<]*)', 'i');
-    const match = xmlText.match(regex);
-    if (match) {
-      const num = parseFloat(match[1].replace(/\s/g, '').replace(',', '.'));
-      return isNaN(num) ? 0 : num * 1000;
+    // Попытка 1: КодСтр="code" ... числовой атрибут
+    const r1 = new RegExp('(?:КодСтр|КодПок|Код|НомСтр)["\']?\\s*=\\s*["\']?' + code + '["\']([^/>]*)', 'i');
+    const m1 = xmlText.match(r1);
+    if (m1) {
+      // Ищем числовые значения в атрибутах того же тега
+      const nums = m1[1].match(/=\s*["'](-?\d[\d\s.,]*)["']/g);
+      if (nums) {
+        for (const n of nums) {
+          const val = n.match(/["'](-?\d[\d\s.,]*)["']/);
+          if (val) {
+            const num = parseFloat(val[1].replace(/\s/g, '').replace(',', '.'));
+            if (!isNaN(num) && num !== parseInt(code)) return num * multiplier;
+          }
+        }
+      }
+    }
+    // Попытка 2: тег с кодом и текстовым содержимым
+    const r2 = new RegExp('(?:КодСтр|КодПок|Код)["\']?\\s*=\\s*["\']?' + code + '["\']?[^>]*>\\s*(-?[\\d\\s.,]+)\\s*<', 'i');
+    const m2 = xmlText.match(r2);
+    if (m2) {
+      const num = parseFloat(m2[1].replace(/\s/g, '').replace(',', '.'));
+      if (!isNaN(num)) return num * multiplier;
     }
     return getVal(code);
   };
 
-  return {
+  console.log('[parseBuhXML] Парсинг XML за ' + year + ', множитель: ×' + multiplier);
+
+  // Дамп уникальных имён тегов для отладки структуры XML
+  const tagSet = new Set();
+  for (let i = 0; i < allEls.length; i++) {
+    if (allEls[i]) tagSet.add(allEls[i].tagName);
+  }
+  const tagNames = [...tagSet];
+  console.log('[parseBuhXML] Все теги XML (' + tagNames.length + '):', tagNames.join(', '));
+
+  // === ДОПОЛНИТЕЛЬНЫЙ МЕТОД: поиск по имени тега, содержащему код строки ===
+  // Форматы: <Стр1600>, <Стрworthy1600>, <Код1600>, <P1600>, <R1600>, <F1600>, <Строка1600>
+  const getByTagName = (code) => {
+    for (let i = 0; i < allEls.length; i++) {
+      const el = allEls[i];
+      if (!el) continue;
+      const tag = el.tagName || '';
+      // Тег заканчивается на код или содержит код после букв
+      if (tag.endsWith(code) || tag.endsWith('_' + code)) {
+        // Ищем числовое значение
+        // 1. В атрибутах
+        for (const va of valAttrs) {
+          const v = el.getAttribute(va);
+          if (v !== null && v !== '') {
+            const num = parseFloat(v.replace(/\s/g, '').replace(',', '.'));
+            if (!isNaN(num)) return num * multiplier;
+          }
+        }
+        // 2. В любом числовом атрибуте
+        for (let j = 0; j < el.attributes.length; j++) {
+          const v = el.attributes[j].value;
+          if (/^-?\d[\d\s.,]*$/.test(v.trim())) {
+            const num = parseFloat(v.replace(/\s/g, '').replace(',', '.'));
+            if (!isNaN(num)) return num * multiplier;
+          }
+        }
+        // 3. В текстовом содержимом
+        const txt = (el.textContent || '').trim();
+        if (txt && /^-?\d[\d\s.,]*$/.test(txt)) {
+          const num = parseFloat(txt.replace(/\s/g, '').replace(',', '.'));
+          if (!isNaN(num)) return num * multiplier;
+        }
+      }
+    }
+    return 0;
+  };
+
+  // === ДОПОЛНИТЕЛЬНЫЙ МЕТОД: поиск по regex в тексте XML (код в имени тега) ===
+  const getByTagRegex = (code) => {
+    // <ТегОканчивающийсяНаКод attr="число"> или <Тег>число</Тег>
+    const r1 = new RegExp('<[A-Za-zА-Яа-яЁё_]+' + code + '\\b[^>]*?(["\'])(-?\\d[\\d\\s.,]*)\\1', 'g');
+    let m;
+    while ((m = r1.exec(xmlText)) !== null) {
+      const num = parseFloat(m[2].replace(/\s/g, '').replace(',', '.'));
+      if (!isNaN(num)) return num * multiplier;
+    }
+    // <Тег...Code>число</Тег>
+    const r2 = new RegExp('<([A-Za-zА-Яа-яЁё_]*' + code + ')\\b[^>]*>\\s*(-?[\\d\\s.,]+)\\s*</', 'i');
+    const m2 = xmlText.match(r2);
+    if (m2) {
+      const num = parseFloat(m2[2].replace(/\s/g, '').replace(',', '.'));
+      if (!isNaN(num)) return num * multiplier;
+    }
+    return 0;
+  };
+
+  // Комбинированный поиск: пробуем все методы по очереди
+  const getValue = (code) => {
+    let v = getByPattern(code);
+    if (v !== 0) return v;
+    v = getByTagName(code);
+    if (v !== 0) return v;
+    v = getByTagRegex(code);
+    return v;
+  };
+
+  // === ПАРСЕР ФОРМАТА ФНС (NO_BOUPR) — данные в именах тегов и атрибутах СумОтч/СумПрдщ ===
+  const getTagVal = (tagName, sumAttr) => {
+    const attr = sumAttr || 'СумОтч';
+    const els = xmlDoc.getElementsByTagName(tagName);
+    if (els.length > 0) {
+      const v = els[0].getAttribute(attr);
+      if (v !== null && v !== '') {
+        const num = parseFloat(v.replace(/\s/g, '').replace(',', '.'));
+        if (!isNaN(num)) return num * multiplier;
+      }
+    }
+    return 0;
+  };
+
+  // Проверяем, является ли это форматом NO_BOUPR (есть теги Баланс, ФинРез, Актив)
+  const isBOUPR = xmlDoc.getElementsByTagName('Баланс').length > 0 ||
+                  xmlDoc.getElementsByTagName('ФинРез').length > 0 ||
+                  xmlDoc.getElementsByTagName('Актив').length > 0;
+
+  if (isBOUPR) {
+    console.log('[parseBuhXML] Обнаружен формат NO_BOUPR (ФНС), парсинг по тегам');
+
+    // Ищем доп. показатели по НаимПок в ВПокОПП / ДопПокОП
+    const findByName = (parent, namePattern) => {
+      const parentEls = xmlDoc.getElementsByTagName(parent);
+      for (let i = 0; i < parentEls.length; i++) {
+        const children = parentEls[i].getElementsByTagName('ВПокОПП');
+        for (let j = 0; j < children.length; j++) {
+          const name = children[j].getAttribute('НаимПок') || '';
+          if (namePattern.test(name)) {
+            const v = children[j].getAttribute('СумОтч');
+            if (v) { const n = parseFloat(v.replace(/\s/g, '').replace(',','.')); if (!isNaN(n)) return n * multiplier; }
+          }
+        }
+      }
+      return 0;
+    };
+
+    const r = {
+      year: year,
+      // Баланс — Актив
+      fixedAssets: getTagVal('МатВнеАкт') || findByName('МатВнеАкт', /основные средства/i),
+      inventories: getTagVal('Запасы'),
+      receivables: findByName('ФинВлож', /дебиторская/i) || getTagVal('ДебЗадworthy') || getTagVal('ДебЗадолж'),
+      cash: getTagVal('ДенежнСр') || getTagVal('ДенСрЭквworthy'),
+      currentAssets: (getTagVal('Запасы') + getTagVal('ДенежнСр') + getTagVal('ФинВлож')), // сумма оборотных
+      assets: getTagVal('Актив'),
+      charterCapital: getTagVal('УстКап') || getTagVal('УставКап'),
+      equity: getTagVal('КапРез'),
+      retainedEarnings: findByName('КапРез', /нераспределенная|непокрытый/i) || getTagVal('НерасПриб'),
+      longTermLiab: getTagVal('ДлгСрОбяз') || getTagVal('ДолгСрОбяз'),
+      shortTermLiab: (getTagVal('КртЗаемСредств') + getTagVal('КредитЗадолж') + getTagVal('ОценОбяз') + getTagVal('ПрочОбяз')),
+      payables: getTagVal('КредитЗадолж'),
+      passivesTotal: getTagVal('Пассив'),
+      // ОФР (Финансовые результаты)
+      revenue: getTagVal('Выруч'),
+      costOfSales: findByName('РасхОбДеят', /себестоимость/i) || getTagVal('Себест'),
+      grossProfit: getTagVal('Выруч') - (findByName('РасхОбДеят', /себестоимость/i) || getTagVal('Себест') || 0),
+      sellingExpenses: findByName('РасхОбДеят', /коммерческ/i) || getTagVal('КоммерчРасх'),
+      adminExpenses: findByName('РасхОбДеят', /управленческ/i) || getTagVal('УпрРасх'),
+      salesProfit: getTagVal('Выруч') - getTagVal('РасхОбДеят'),
+      interestPayable: getTagVal('ПроцУпл'),
+      otherIncome: getTagVal('ПрочДоход'),
+      otherExpenses: getTagVal('ПрочРасход'),
+      profitBeforeTax: getTagVal('ПрибДоНал') || getTagVal('ПрибУбДоНал'),
+      incomeTax: getTagVal('НалПрибДох') || getTagVal('НалНаПриб') || getTagVal('ТекНалПриб'),
+      netProfit: getTagVal('ЧистПрибУб') || getTagVal('ЧистаяПриб')
+    };
+
+    // Если profitBeforeTax не нашли — вычислим
+    if (!r.profitBeforeTax && r.netProfit) {
+      r.profitBeforeTax = r.netProfit + Math.abs(r.incomeTax || 0);
+    }
+    // Если shortTermLiab == 0, вычислим из пассива
+    if (!r.shortTermLiab && r.passivesTotal && r.equity) {
+      r.shortTermLiab = r.passivesTotal - r.equity - (r.longTermLiab || 0);
+    }
+
+    console.log('[parseBuhXML] Результат BOUPR:', JSON.stringify({assets: r.assets, revenue: r.revenue, netProfit: r.netProfit, equity: r.equity, payables: r.payables}));
+    return r;
+  }
+
+  const result = {
     year: year,
     // Баланс
-    fixedAssets: getByPattern('1150'),       // Основные средства (стр. 1150)
-    inventories: getByPattern('1210'),       // Запасы (стр. 1210)
-    receivables: getByPattern('1230'),       // Дебиторская задолженность (стр. 1230)
-    cash: getByPattern('1250'),             // Денежные средства (стр. 1250)
-    currentAssets: getByPattern('1200'),     // Оборотные активы (стр. 1200)
-    assets: getByPattern('1600'),           // ИТОГО АКТИВЫ (стр. 1600)
-    charterCapital: getByPattern('1310'),   // Уставный капитал (стр. 1310)
-    equity: getByPattern('1300'),           // Собственный капитал (стр. 1300)
-    retainedEarnings: getByPattern('1370'),  // Нераспределённая прибыль (стр. 1370)
-    longTermLiab: getByPattern('1400'),      // Долгосрочные обязательства (стр. 1400)
-    shortTermLiab: getByPattern('1500'),     // Краткосрочные обязательства (стр. 1500)
-    payables: getByPattern('1520'),          // Кредиторская задолженность (стр. 1520)
-    passivesTotal: getByPattern('1700'),     // ИТОГО ПАССИВЫ (стр. 1700)
+    fixedAssets: getValue('1150'),       // Основные средства (стр. 1150)
+    inventories: getValue('1210'),       // Запасы (стр. 1210)
+    receivables: getValue('1230'),       // Дебиторская задолженность (стр. 1230)
+    cash: getValue('1250'),             // Денежные средства (стр. 1250)
+    currentAssets: getValue('1200'),     // Оборотные активы (стр. 1200)
+    assets: getValue('1600'),           // ИТОГО АКТИВЫ (стр. 1600)
+    charterCapital: getValue('1310'),   // Уставный капитал (стр. 1310)
+    equity: getValue('1300'),           // Собственный капитал (стр. 1300)
+    retainedEarnings: getValue('1370'),  // Нераспределённая прибыль (стр. 1370)
+    longTermLiab: getValue('1400'),      // Долгосрочные обязательства (стр. 1400)
+    shortTermLiab: getValue('1500'),     // Краткосрочные обязательства (стр. 1500)
+    payables: getValue('1520'),          // Кредиторская задолженность (стр. 1520)
+    passivesTotal: getValue('1700'),     // ИТОГО ПАССИВЫ (стр. 1700)
     // ОФР
-    revenue: getByPattern('2110'),           // Выручка (стр. 2110)
-    costOfSales: getByPattern('2120'),       // Себестоимость (стр. 2120)
-    grossProfit: getByPattern('2100'),       // Валовая прибыль (стр. 2100)
-    sellingExpenses: getByPattern('2210'),   // Коммерческие расходы (стр. 2210)
-    adminExpenses: getByPattern('2220'),     // Управленческие расходы (стр. 2220)
-    salesProfit: getByPattern('2200'),       // Прибыль от продаж (стр. 2200)
-    interestPayable: getByPattern('2330'),   // Проценты к уплате (стр. 2330)
-    otherIncome: getByPattern('2340'),       // Прочие доходы (стр. 2340)
-    otherExpenses: getByPattern('2350'),     // Прочие расходы (стр. 2350)
-    profitBeforeTax: getByPattern('2300'),   // Прибыль до налогообложения (стр. 2300)
-    incomeTax: getByPattern('2410'),         // Налог на прибыль (стр. 2410)
-    netProfit: getByPattern('2400')          // Чистая прибыль (стр. 2400)
+    revenue: getValue('2110'),           // Выручка (стр. 2110)
+    costOfSales: getValue('2120'),       // Себестоимость (стр. 2120)
+    grossProfit: getValue('2100'),       // Валовая прибыль (стр. 2100)
+    sellingExpenses: getValue('2210'),   // Коммерческие расходы (стр. 2210)
+    adminExpenses: getValue('2220'),     // Управленческие расходы (стр. 2220)
+    salesProfit: getValue('2200'),       // Прибыль от продаж (стр. 2200)
+    interestPayable: getValue('2330'),   // Проценты к уплате (стр. 2330)
+    otherIncome: getValue('2340'),       // Прочие доходы (стр. 2340)
+    otherExpenses: getValue('2350'),     // Прочие расходы (стр. 2350)
+    profitBeforeTax: getValue('2300'),   // Прибыль до налогообложения (стр. 2300)
+    incomeTax: getValue('2410'),         // Налог на прибыль (стр. 2410)
+    netProfit: getValue('2400')          // Чистая прибыль (стр. 2400)
   };
+  console.log('[parseBuhXML] Результат:', JSON.stringify({assets: result.assets, revenue: result.revenue, netProfit: result.netProfit, equity: result.equity}));
+  return result;
 }
 
 function renderBuhReport() {
@@ -8008,14 +8369,18 @@ function handleDeclXML(file, type, year) {
   if (!file) return;
   const statusEl = document.getElementById('decl-' + type + '-' + year + '-status');
   const itemEl = document.getElementById('decl-' + type + '-' + year);
+  if (!statusEl) return;
   statusEl.textContent = 'Загрузка...';
   statusEl.style.color = 'var(--orange)';
 
-  const reader = new FileReader();
-  reader.onload = function(e) {
+  readFileAsXML(file, function(text) {
     try {
-      const parser = new DOMParser();
-      const xmlDoc = parser.parseFromString(e.target.result, 'text/xml');
+      const { doc: xmlDoc, error: parseErr } = parseXMLSafe(text);
+      if (parseErr || !xmlDoc) {
+        statusEl.textContent = 'Ошибка: ' + (parseErr || 'Не удалось распарсить XML');
+        statusEl.style.color = 'var(--red)';
+        return;
+      }
 
       // Валидация: проверяем ИНН и период
       const validation = validateXMLFile(xmlDoc, String(year), type);
@@ -8031,30 +8396,33 @@ function handleDeclXML(file, type, year) {
         if (currentCompanyData && currentCompanyData.inn) saveFilesToCache(currentCompanyData.inn, 'taxDeclarations', window.taxDeclarations);
         autoSaveCompany();
         const typeLabels = {profit: 'Налог на прибыль', vat: 'НДС', usn: 'УСН'};
-        statusEl.innerHTML = '\u2714 Загружено' + (validation.meta.orgName ? ' <span style="font-size:10px;color:var(--gray);font-weight:400">(' + validation.meta.orgName + ')</span>' : '');
+        statusEl.innerHTML = '\u2714 Загружено' + (validation.meta && validation.meta.orgName ? ' <span style="font-size:10px;color:var(--gray);font-weight:400">(' + validation.meta.orgName + ')</span>' : '');
         statusEl.style.color = 'var(--green)';
         statusEl.style.fontWeight = '700';
-        itemEl.classList.add('loaded');
-        renderDeclReport();
+        if (itemEl) itemEl.classList.add('loaded');
+        try { renderDeclReport(); } catch(re) { console.error('[renderDeclReport]', re); }
       });
     } catch(err) {
+      console.error('[DECL XML ERROR]', err);
       statusEl.textContent = 'Ошибка: ' + err.message;
       statusEl.style.color = 'var(--red)';
     }
-  };
-  reader.readAsText(file);
+  });
 }
 
 function getXMLVal(xmlDoc, attrName, attrValue) {
+  if (!xmlDoc) return 0;
   const allEls = xmlDoc.getElementsByTagName('*');
   for (let i = 0; i < allEls.length; i++) {
     const el = allEls[i];
+    if (!el || !el.attributes) continue;
     for (let j = 0; j < el.attributes.length; j++) {
       if (el.attributes[j].value === attrValue) {
         // Ищем числовое значение в соседних атрибутах или тексте
         const sumAttr = el.getAttribute('Сумма') || el.getAttribute('СумНал') || el.getAttribute('СумДох') || el.getAttribute('СумРас');
         if (sumAttr) return parseFloat(sumAttr.replace(/\s/g, '').replace(',', '.')) || 0;
-        const num = parseFloat(el.textContent.replace(/\s/g, '').replace(',', '.'));
+        const txt = el.textContent || '';
+        const num = parseFloat(txt.replace(/\s/g, '').replace(',', '.'));
         return isNaN(num) ? 0 : num;
       }
     }
@@ -8188,14 +8556,18 @@ function handleNDFLXML(file, year) {
   if (!file) return;
   const statusEl = document.getElementById('ndfl-' + year + '-status');
   const itemEl = document.getElementById('ndfl-' + year);
+  if (!statusEl) return;
   statusEl.textContent = 'Загрузка...';
   statusEl.style.color = 'var(--orange)';
 
-  const reader = new FileReader();
-  reader.onload = function(e) {
+  readFileAsXML(file, function(text) {
     try {
-      const parser = new DOMParser();
-      const xmlDoc = parser.parseFromString(e.target.result, 'text/xml');
+      const { doc: xmlDoc, error: parseErr } = parseXMLSafe(text);
+      if (parseErr || !xmlDoc) {
+        statusEl.textContent = 'Ошибка: ' + (parseErr || 'Не удалось распарсить XML');
+        statusEl.style.color = 'var(--red)';
+        return;
+      }
 
       // Валидация: проверяем ИНН и год
       const validation = validateXMLFile(xmlDoc, String(year), 'ndfl');
@@ -8204,18 +8576,18 @@ function handleNDFLXML(file, year) {
         window.ndflData[year] = data;
         if (currentCompanyData && currentCompanyData.inn) saveFilesToCache(currentCompanyData.inn, 'ndflData', window.ndflData);
         autoSaveCompany();
-        statusEl.innerHTML = '\u2714 Загружено' + (validation.meta.orgName ? ' <span style="font-size:10px;color:var(--gray);font-weight:400">(' + validation.meta.orgName + ', ' + (validation.meta.year || year) + ')</span>' : '');
+        statusEl.innerHTML = '\u2714 Загружено' + (validation.meta && validation.meta.orgName ? ' <span style="font-size:10px;color:var(--gray);font-weight:400">(' + validation.meta.orgName + ', ' + (validation.meta.year || year) + ')</span>' : '');
         statusEl.style.color = 'var(--green)';
         statusEl.style.fontWeight = '700';
-        itemEl.classList.add('loaded');
-        renderNDFLReport();
+        if (itemEl) itemEl.classList.add('loaded');
+        try { renderNDFLReport(); } catch(re) { console.error('[renderNDFLReport]', re); }
       });
     } catch(err) {
+      console.error('[NDFL XML ERROR]', err);
       statusEl.textContent = 'Ошибка: ' + err.message;
       statusEl.style.color = 'var(--red)';
     }
-  };
-  reader.readAsText(file);
+  });
 }
 
 function parseNDFLXML(xmlDoc, year) {
@@ -8507,14 +8879,14 @@ function calculateScoring() {
 // Переключатель ЮЛ / ИП
 function switchFNS26Type(type) {
   const isUL = type === 'ul';
-  document.getElementById('fns26-btn-ul').className = 'mode-btn' + (isUL ? ' active' : '');
-  document.getElementById('fns26-btn-ip').className = 'mode-btn' + (isUL ? '' : ' active');
-  document.getElementById('fns2026-stage1-ul').style.display = isUL ? 'flex' : 'none';
-  document.getElementById('fns2026-stage1-ip').style.display = isUL ? 'none' : 'flex';
-  document.getElementById('fns2026-stage2-ul').style.display = isUL ? 'flex' : 'none';
-  document.getElementById('fns2026-stage2-ip').style.display = isUL ? 'none' : 'flex';
-  document.getElementById('fns26-max-label').textContent = isUL ? '22' : '6';
-  document.getElementById('fns26-type-label').textContent = isUL ? 'ЮЛ' : 'ИП';
+  $el('fns26-btn-ul').className = 'mode-btn' + (isUL ? ' active' : '');
+  $el('fns26-btn-ip').className = 'mode-btn' + (isUL ? '' : ' active');
+  $el('fns2026-stage1-ul').style.display = isUL ? 'flex' : 'none';
+  $el('fns2026-stage1-ip').style.display = isUL ? 'none' : 'flex';
+  $el('fns2026-stage2-ul').style.display = isUL ? 'flex' : 'none';
+  $el('fns2026-stage2-ip').style.display = isUL ? 'none' : 'flex';
+  $el('fns26-max-label').textContent = isUL ? '22' : '6';
+  $el('fns26-type-label').textContent = isUL ? 'ЮЛ' : 'ИП';
   // Recalculate with new mode
   calculateFNS2026();
 }
@@ -8525,10 +8897,11 @@ function calculateFNS2026() {
 
   // Detect mode: toggle state first, fallback to INN length
   const btnIP = document.getElementById('fns26-btn-ip');
+  const btnUL = document.getElementById('fns26-btn-ul');
   const isIP = btnIP && btnIP.classList.contains('active') ? true : (cd.inn.length === 12);
 
   // Auto-set toggle on first run based on INN
-  if (cd.inn.length === 12 && !btnIP.classList.contains('active') && !document.getElementById('fns26-btn-ul').classList.contains('active')) {
+  if (cd.inn.length === 12 && btnIP && btnUL && !btnIP.classList.contains('active') && !btnUL.classList.contains('active')) {
     switchFNS26Type('ip');
   }
 
@@ -8538,8 +8911,8 @@ function calculateFNS2026() {
 
   // Common data
   const empCount = parseInt(cd.employeeCount) || 0;
-  const ndsCharged = parseFloat(document.getElementById('s-nds-charged').value) || 0;
-  const ndsDeductions = parseFloat(document.getElementById('s-nds-deductions').value) || 0;
+  const ndsCharged = parseFloat($el('s-nds-charged').value) || 0;
+  const ndsDeductions = parseFloat($el('s-nds-deductions').value) || 0;
   const noArrears = (!cd.arrears || cd.arrears === 0) && (!cd.debtSum || cd.debtSum === 0);
   const arrTotal = (cd.arrears || 0) + (cd.debtSum || 0);
   const noBankruptcy = cd.status !== 'inactive' && !/банкрот|наблюден|внешн/i.test(cd.fullName || '');
@@ -8556,25 +8929,25 @@ function calculateFNS2026() {
   const buhPrev = prevYear ? buh[prevYear] : null;
 
   // Extra inputs
-  const prevEmployees = parseFloat(document.getElementById('fns26-prev-employees').value) || 0;
-  const prevFixedAssets = parseFloat(document.getElementById('fns26-prev-fixed-assets').value) || 0;
-  const prevNonCurrent = parseFloat(document.getElementById('fns26-prev-noncurrent').value) || 0;
-  const prevAssets = parseFloat(document.getElementById('fns26-prev-assets').value) || 0;
-  const regionalSalary = parseFloat(document.getElementById('fns26-regional-salary').value) || 45;
-  const regionalNds = parseFloat(document.getElementById('fns26-regional-nds').value) || 89;
-  const futureIncome = parseFloat(document.getElementById('fns26-future-income').value) || 0;
-  const belowMrotPct = parseFloat(document.getElementById('fns26-below-mrot-pct').value);
+  const prevEmployees = parseFloat($el('fns26-prev-employees').value) || 0;
+  const prevFixedAssets = parseFloat($el('fns26-prev-fixed-assets').value) || 0;
+  const prevNonCurrent = parseFloat($el('fns26-prev-noncurrent').value) || 0;
+  const prevAssets = parseFloat($el('fns26-prev-assets').value) || 0;
+  const regionalSalary = parseFloat($el('fns26-regional-salary').value) || 45;
+  const regionalNds = parseFloat($el('fns26-regional-nds').value) || 89;
+  const futureIncome = parseFloat($el('fns26-future-income').value) || 0;
+  const belowMrotPct = parseFloat($el('fns26-below-mrot-pct').value);
 
   // Age in months
   let monthsOld = 0;
   if (cd.regDate) { const parts = cd.regDate.split('.'); if (parts.length === 3) { monthsOld = (Date.now() - new Date(parts[2], parts[1] - 1, parts[0]).getTime()) / (30.44 * 24 * 3600 * 1000); } }
 
   // Revenue for scale determination
-  const revInput = parseFloat(document.getElementById('s-revenue').value) || 0;
+  const revInput = parseFloat($el('s-revenue').value) || 0;
   const revRub = revInput * 1000000 || (cd.income || 0);
-  const salary = parseFloat(document.getElementById('s-salary').value) || 0;
-  const employees = parseInt(document.getElementById('s-employees').value) || empCount;
-  const taxpaid = parseFloat(document.getElementById('s-taxpaid').value) || (cd.taxesPaid || 0);
+  const salary = parseFloat($el('s-salary').value) || 0;
+  const employees = parseInt($el('s-employees').value) || empCount;
+  const taxpaid = parseFloat($el('s-taxpaid').value) || (cd.taxesPaid || 0);
 
   // Tax burden norm
   let normBurden = 12.7;
@@ -9738,7 +10111,7 @@ try {
       document.getElementById('headerAuthor').style.display = 'none';
       const loginBtn = document.getElementById('headerLoginBtn');
       if (loginBtn) loginBtn.style.display = 'none';
-      document.getElementById('headerEmail').textContent = user.displayName || user.email;
+      $el('headerEmail').textContent = user.displayName || user.email;
       onAuthSuccess();
       loadProfile();
       loadCompanies();
@@ -10142,36 +10515,36 @@ async function saveAnalysis(type) {
         okvedName: cd.okvedName || '',
         director: cd.director || '',
         status: cd.status || '',
-        score: parseInt(document.getElementById('twin-score-val').textContent) || 0,
-        level: document.getElementById('twin-score-label').textContent,
-        risks: document.getElementById('twin-risks').innerHTML,
-        behavior: document.getElementById('twin-behavior').innerHTML,
-        generalInfo: document.getElementById('twin-general-info').innerHTML
+        score: parseInt($el('twin-score-val').textContent) || 0,
+        level: $el('twin-score-label').textContent,
+        risks: $el('twin-risks').innerHTML,
+        behavior: $el('twin-behavior').innerHTML,
+        generalInfo: $el('twin-general-info').innerHTML
       };
     } else if (type === 'scoring') {
       data = {
-        industry: document.getElementById('s-industry').value,
-        revenue: document.getElementById('s-revenue').value,
-        employees: document.getElementById('s-employees').value,
-        salary: document.getElementById('s-salary').value,
-        score: parseInt(document.getElementById('score-value').textContent) || 0,
-        level: document.getElementById('score-label').textContent,
-        risks: document.getElementById('risk-list').innerHTML,
-        recommendations: document.getElementById('recommendations').innerHTML
+        industry: $el('s-industry').value,
+        revenue: $el('s-revenue').value,
+        employees: $el('s-employees').value,
+        salary: $el('s-salary').value,
+        score: parseInt($el('score-value').textContent) || 0,
+        level: $el('score-label').textContent,
+        risks: $el('risk-list').innerHTML,
+        recommendations: $el('recommendations').innerHTML
       };
     } else if (type === 'check') {
       const inn = document.getElementById('check-inn-input').value.trim();
       data = {
         inn: inn,
-        score: parseInt(document.getElementById('check-score').textContent) || 0,
-        level: document.getElementById('check-label').textContent,
-        details: document.getElementById('check-details').innerHTML
+        score: parseInt($el('check-score').textContent) || 0,
+        level: $el('check-label').textContent,
+        details: $el('check-details').innerHTML
       };
     } else if (type === 'sim') {
       data = {
-        score: parseInt(document.getElementById('sim-score').textContent) || 0,
-        level: document.getElementById('sim-label').textContent,
-        report: document.getElementById('sim-report').innerHTML
+        score: parseInt($el('sim-score').textContent) || 0,
+        level: $el('sim-label').textContent,
+        report: $el('sim-report').innerHTML
       };
     }
 
@@ -10544,8 +10917,8 @@ async function viewAnalysis(docId) {
         if (data.behavior) document.getElementById('twin-behavior').innerHTML = data.behavior;
         if (data.risks) document.getElementById('twin-risks').innerHTML = data.risks;
         if (data.score) {
-          document.getElementById('twin-score-val').textContent = data.score;
-          document.getElementById('twin-score-label').textContent = data.level || '';
+          $el('twin-score-val').textContent = data.score;
+          $el('twin-score-label').textContent = data.level || '';
           displayScore('twin-circle','twin-score-val','twin-score-label','twin-score-desc', data.score, [
             'Ваш бизнес соответствует критериям ФНС.','Есть отклонения — рекомендуем устранить до отчётности.','Множественные несоответствия — приведите в норму.','Критические отклонения — срочно приведите учёт в соответствие.'
           ]);
@@ -10564,8 +10937,8 @@ async function viewAnalysis(docId) {
         }
         if (data.behavior) document.getElementById('twin-behavior').innerHTML = data.behavior;
         if (data.risks) document.getElementById('twin-risks').innerHTML = data.risks;
-        document.getElementById('twin-score-val').textContent = data.score || 0;
-        document.getElementById('twin-score-label').textContent = data.level || '';
+        $el('twin-score-val').textContent = data.score || 0;
+        $el('twin-score-label').textContent = data.level || '';
         displayScore('twin-circle','twin-score-val','twin-score-label','twin-score-desc', data.score || 0, [
           'Ваш бизнес соответствует критериям ФНС.','Есть отклонения — рекомендуем устранить до отчётности.','Множественные несоответствия — приведите в норму.','Критические отклонения — срочно приведите учёт в соответствие.'
         ]);
