@@ -7879,10 +7879,24 @@ function handleBuhXML(file, year) {
       const validation = validateXMLFile(xmlDoc, String(year), 'buh');
       showValidationResult(statusEl, validation, () => {
         const data = parseBuhXML(xmlDoc, year);
-        window.buhReports[year] = data;
+        // Записываем основной год
+        window.buhReports[data.year || year] = data;
+        // Записываем предыдущие годы если есть (из одного XML-файла)
+        if (data._multiYear) {
+          Object.keys(data._multiYear).forEach(y => {
+            window.buhReports[y] = data._multiYear[y];
+            // Помечаем слот загруженным
+            const yItem = document.getElementById('buh-' + y);
+            const yStatus = document.getElementById('buh-' + y + '-status');
+            if (yItem) yItem.classList.add('loaded');
+            if (yStatus) { yStatus.innerHTML = '\u2714 Из XML ' + (data.year || year); yStatus.style.color = 'var(--green)'; yStatus.style.fontWeight = '700'; }
+          });
+          delete data._multiYear;
+        }
         if (currentCompanyData && currentCompanyData.inn) saveFilesToCache(currentCompanyData.inn, 'buhReports', window.buhReports);
         autoSaveCompany();
-        statusEl.innerHTML = '\u2714 Загружено' + (validation.meta && validation.meta.orgName ? ' <span style="font-size:10px;color:var(--gray);font-weight:400">(' + validation.meta.orgName + ', ' + (validation.meta.year || year) + ')</span>' : '');
+        const loadedCount = Object.keys(window.buhReports).length;
+        statusEl.innerHTML = '\u2714 Загружено (' + loadedCount + ' года)' + (validation.meta && validation.meta.orgName ? ' <span style="font-size:10px;color:var(--gray);font-weight:400">(' + validation.meta.orgName + ')</span>' : '');
         statusEl.style.color = 'var(--green)';
         statusEl.style.fontWeight = '700';
         if (itemEl) itemEl.classList.add('loaded');
@@ -8116,15 +8130,32 @@ function parseBuhXML(xmlDoc, year) {
   if (isBOUPR) {
     console.log('[parseBuhXML] Обнаружен формат NO_BOUPR (ФНС), парсинг по тегам');
 
-    // Ищем доп. показатели по НаимПок в ВПокОПП / ДопПокОП
-    const findByName = (parent, namePattern) => {
+    // Определяем отчётный год из XML
+    const docEl = xmlDoc.getElementsByTagName('Документ')[0];
+    const reportYear = docEl ? parseInt(docEl.getAttribute('ОтчетГод')) : year;
+
+    // Извлекаем значение из тега по имени с указанным атрибутом суммы
+    const getTV = (tagName, sumAttr) => {
+      const els = xmlDoc.getElementsByTagName(tagName);
+      if (els.length > 0) {
+        const v = els[0].getAttribute(sumAttr);
+        if (v !== null && v !== '') {
+          const num = parseFloat(v.replace(/\s/g, '').replace(',', '.'));
+          if (!isNaN(num)) return num * multiplier;
+        }
+      }
+      return 0;
+    };
+
+    // Ищем доп. показатели по НаимПок в ВПокОПП
+    const findByName = (parent, namePattern, sumAttr) => {
       const parentEls = xmlDoc.getElementsByTagName(parent);
       for (let i = 0; i < parentEls.length; i++) {
         const children = parentEls[i].getElementsByTagName('ВПокОПП');
         for (let j = 0; j < children.length; j++) {
           const name = children[j].getAttribute('НаимПок') || '';
           if (namePattern.test(name)) {
-            const v = children[j].getAttribute('СумОтч');
+            const v = children[j].getAttribute(sumAttr);
             if (v) { const n = parseFloat(v.replace(/\s/g, '').replace(',','.')); if (!isNaN(n)) return n * multiplier; }
           }
         }
@@ -8132,48 +8163,82 @@ function parseBuhXML(xmlDoc, year) {
       return 0;
     };
 
-    const r = {
-      year: year,
-      // Баланс — Актив
-      fixedAssets: getTagVal('МатВнеАкт') || findByName('МатВнеАкт', /основные средства/i),
-      inventories: getTagVal('Запасы'),
-      receivables: findByName('ФинВлож', /дебиторская/i) || getTagVal('ДебЗадworthy') || getTagVal('ДебЗадолж'),
-      cash: getTagVal('ДенежнСр') || getTagVal('ДенСрЭквworthy'),
-      currentAssets: (getTagVal('Запасы') + getTagVal('ДенежнСр') + getTagVal('ФинВлож')), // сумма оборотных
-      assets: getTagVal('Актив'),
-      charterCapital: getTagVal('УстКап') || getTagVal('УставКап'),
-      equity: getTagVal('КапРез'),
-      retainedEarnings: findByName('КапРез', /нераспределенная|непокрытый/i) || getTagVal('НерасПриб'),
-      longTermLiab: getTagVal('ДлгСрОбяз') || getTagVal('ДолгСрОбяз'),
-      shortTermLiab: (getTagVal('КртЗаемСредств') + getTagVal('КредитЗадолж') + getTagVal('ОценОбяз') + getTagVal('ПрочОбяз')),
-      payables: getTagVal('КредитЗадолж'),
-      passivesTotal: getTagVal('Пассив'),
-      // ОФР (Финансовые результаты)
-      revenue: getTagVal('Выруч'),
-      costOfSales: findByName('РасхОбДеят', /себестоимость/i) || getTagVal('Себест'),
-      grossProfit: getTagVal('Выруч') - (findByName('РасхОбДеят', /себестоимость/i) || getTagVal('Себест') || 0),
-      sellingExpenses: findByName('РасхОбДеят', /коммерческ/i) || getTagVal('КоммерчРасх'),
-      adminExpenses: findByName('РасхОбДеят', /управленческ/i) || getTagVal('УпрРасх'),
-      salesProfit: getTagVal('Выруч') - getTagVal('РасхОбДеят'),
-      interestPayable: getTagVal('ПроцУпл'),
-      otherIncome: getTagVal('ПрочДоход'),
-      otherExpenses: getTagVal('ПрочРасход'),
-      profitBeforeTax: getTagVal('ПрибДоНал') || getTagVal('ПрибУбДоНал'),
-      incomeTax: getTagVal('НалПрибДох') || getTagVal('НалНаПриб') || getTagVal('ТекНалПриб'),
-      netProfit: getTagVal('ЧистПрибУб') || getTagVal('ЧистаяПриб')
+    // Собираем данные за конкретный период (баланс)
+    const buildBalanceYear = (sumAttr) => ({
+      fixedAssets: getTV('МатВнеАкт', sumAttr) || findByName('МатВнеАкт', /основные средства/i, sumAttr),
+      inventories: getTV('Запасы', sumAttr),
+      receivables: findByName('ФинВлож', /дебиторская/i, sumAttr) || getTV('ДебЗадолж', sumAttr),
+      cash: getTV('ДенежнСр', sumAttr),
+      currentAssets: (getTV('Запасы', sumAttr) + getTV('ДенежнСр', sumAttr) + getTV('ФинВлож', sumAttr)),
+      assets: getTV('Актив', sumAttr),
+      charterCapital: getTV('УстКап', sumAttr) || getTV('УставКап', sumAttr),
+      equity: getTV('КапРез', sumAttr),
+      retainedEarnings: findByName('КапРез', /нераспределенная|непокрытый/i, sumAttr),
+      longTermLiab: getTV('ДлгСрОбяз', sumAttr) || getTV('ДолгСрОбяз', sumAttr),
+      shortTermLiab: (getTV('КртЗаемСредств', sumAttr) + getTV('КредитЗадолж', sumAttr) + getTV('ОценОбяз', sumAttr) + getTV('ПрочОбяз', sumAttr)),
+      payables: getTV('КредитЗадолж', sumAttr),
+      passivesTotal: getTV('Пассив', sumAttr)
+    });
+
+    // Собираем данные ОФР за конкретный период
+    const buildOFRYear = (sumAttr) => {
+      const rev = getTV('Выруч', sumAttr);
+      const cost = findByName('РасхОбДеят', /себестоимость/i, sumAttr) || getTV('Себест', sumAttr);
+      const expenses = getTV('РасхОбДеят', sumAttr);
+      const netP = getTV('ЧистПрибУб', sumAttr) || getTV('ЧистаяПриб', sumAttr);
+      const tax = getTV('НалПрибДох', sumAttr) || getTV('НалНаПриб', sumAttr) || getTV('ТекНалПриб', sumAttr);
+      const profitBT = getTV('ПрибДоНал', sumAttr) || getTV('ПрибУбДоНал', sumAttr) || (netP ? netP + Math.abs(tax || 0) : 0);
+      return {
+        revenue: rev,
+        costOfSales: cost,
+        grossProfit: rev - (cost || 0),
+        sellingExpenses: findByName('РасхОбДеят', /коммерческ/i, sumAttr),
+        adminExpenses: findByName('РасхОбДеят', /управленческ/i, sumAttr),
+        salesProfit: rev - expenses,
+        interestPayable: getTV('ПроцУпл', sumAttr),
+        otherIncome: getTV('ПрочДоход', sumAttr),
+        otherExpenses: getTV('ПрочРасход', sumAttr),
+        profitBeforeTax: profitBT,
+        incomeTax: tax,
+        netProfit: netP
+      };
     };
 
-    // Если profitBeforeTax не нашли — вычислим
-    if (!r.profitBeforeTax && r.netProfit) {
-      r.profitBeforeTax = r.netProfit + Math.abs(r.incomeTax || 0);
-    }
-    // Если shortTermLiab == 0, вычислим из пассива
-    if (!r.shortTermLiab && r.passivesTotal && r.equity) {
-      r.shortTermLiab = r.passivesTotal - r.equity - (r.longTermLiab || 0);
-    }
+    // Финальная сборка с автовычислением shortTermLiab
+    const finalize = (bal, ofr, yr) => {
+      const r = { year: yr, ...bal, ...ofr };
+      if (!r.shortTermLiab && r.passivesTotal && r.equity) {
+        r.shortTermLiab = r.passivesTotal - r.equity - (r.longTermLiab || 0);
+      }
+      return r;
+    };
 
-    console.log('[parseBuhXML] Результат BOUPR:', JSON.stringify({assets: r.assets, revenue: r.revenue, netProfit: r.netProfit, equity: r.equity, payables: r.payables}));
-    return r;
+    // === Отчётный год (СумОтч) ===
+    const balCurr = buildBalanceYear('СумОтч');
+    const ofrCurr = buildOFRYear('СумОтч');
+    const current = finalize(balCurr, ofrCurr, reportYear);
+
+    // === Предыдущий год (СумПрдщ для баланса, СумПред для ОФР) ===
+    const balPrev = buildBalanceYear('СумПрдщ');
+    const ofrPrev = buildOFRYear('СумПред');
+    const prev = finalize(balPrev, ofrPrev, reportYear - 1);
+    const hasPrev = prev.assets > 0 || prev.revenue > 0;
+
+    // === Предшествующий год (СумПрдшв для баланса — ОФР обычно нет) ===
+    const balPrev2 = buildBalanceYear('СумПрдшв');
+    const prev2 = finalize(balPrev2, {}, reportYear - 2);
+    const hasPrev2 = prev2.assets > 0;
+
+    console.log('[parseBuhXML] BOUPR за ' + reportYear + ':', JSON.stringify({assets: current.assets, revenue: current.revenue, netProfit: current.netProfit}));
+    if (hasPrev) console.log('[parseBuhXML] BOUPR за ' + (reportYear-1) + ':', JSON.stringify({assets: prev.assets, revenue: prev.revenue, netProfit: prev.netProfit}));
+    if (hasPrev2) console.log('[parseBuhXML] BOUPR за ' + (reportYear-2) + ':', JSON.stringify({assets: prev2.assets}));
+
+    // Возвращаем объект с пометкой multiYear, чтобы handleBuhXML записал все годы
+    current._multiYear = {};
+    if (hasPrev) current._multiYear[reportYear - 1] = prev;
+    if (hasPrev2) current._multiYear[reportYear - 2] = prev2;
+
+    return current;
   }
 
   const result = {
