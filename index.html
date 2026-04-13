@@ -5916,31 +5916,27 @@ function renderLossesCard(companyData) {
 
   // Недостаточно данных — нужно минимум 2 года для корректного анализа
   const insufficientData = periodsCount < 2;
-
-  const isCritical = !insufficientData && lossYears >= 2;
-  const isWarning = lossYears === 1 || insufficientData;
-  const isOk = !insufficientData && lossYears === 0;
+  // Есть ли хотя бы один убыточный год
+  const hasAnyLoss = lossDetails ? lossDetails.some(d => d.value < 0) : lossYears > 0;
 
   let statusColor, statusBg, statusText, statusIcon;
   if (insufficientData) {
-    statusColor = '#CA8A04';
-    statusBg = 'rgba(234,179,8,.08)';
-    statusText = 'НЕДОСТАТОЧНО ДАННЫХ ДЛЯ АНАЛИЗА';
-    statusIcon = '&#9888;';
-  } else if (isCritical) {
+    // Серый — нет данных или только 1 год
+    statusColor = 'var(--gray)';
+    statusBg = 'rgba(136,146,164,.08)';
+    statusText = periodsCount === 0 ? 'НЕТ ДАННЫХ' : 'НЕДОСТАТОЧНО ДАННЫХ (ЗАГРУЖЕН ' + periodsCount + ' ГОД)';
+    statusIcon = '&#10067;';
+  } else if (hasAnyLoss) {
+    // Красный — 2+ года загружено и хотя бы 1 убыток
     statusColor = 'var(--red)';
     statusBg = 'rgba(239,68,68,.08)';
-    statusText = 'УБЫТКИ ' + lossYears + ' ПЕРИОДА ПОДРЯД (РИСК ВНП)';
-    statusIcon = '&#9888;';
-  } else if (isWarning) {
-    statusColor = '#CA8A04';
-    statusBg = 'rgba(234,179,8,.08)';
-    statusText = 'УБЫТОК ЗА 1 ПЕРИОД';
+    statusText = lossYears >= 2 ? 'УБЫТКИ ' + lossYears + ' ПЕРИОДА ПОДРЯД (РИСК ВНП)' : 'УБЫТОК В ' + lossDetails.filter(d => d.value < 0).map(d => d.year + ' г.').join(', ');
     statusIcon = '&#9888;';
   } else {
+    // Зелёный — 2+ года и все прибыльные
     statusColor = 'var(--green)';
     statusBg = 'rgba(34,197,94,.08)';
-    statusText = 'УБЫТКОВ НЕТ';
+    statusText = 'ПРИБЫЛЬ — РИСК ОТСУТСТВУЕТ';
     statusIcon = '&#10003;';
   }
 
@@ -5970,27 +5966,30 @@ function renderLossesCard(companyData) {
   h += '<strong>Критерий ФНС:</strong> Отражение в бухгалтерской или налоговой отчётности убытков на протяжении нескольких налоговых периодов (критерий №2, Приказ ФНС №ММ-3-06/333@).';
   h += '</div></div>';
 
-  if (isCritical) {
+  if (insufficientData) {
+    h += '<div style="padding:14px;border-radius:10px;background:rgba(136,146,164,.06);border-left:3px solid var(--gray);font-size:12px;color:var(--navy);line-height:1.6">';
+    h += '<strong style="color:var(--gray)">&#10067; Недостаточно данных:</strong> Для корректного анализа убытков по критерию №2 ФНС необходимы данные <strong>минимум за 2 налоговых периода</strong>. ';
+    if (periodsCount === 1) {
+      h += 'Сейчас загружены данные только за <strong>1 период</strong>.<br><br>';
+    } else {
+      h += 'Данные по чистой прибыли не загружены.<br><br>';
+    }
+    h += '<strong>Что нужно сделать:</strong><br>';
+    h += '&bull; Загрузите бухгалтерскую отчётность (XML) в разделе «Бухгалтерская отчётность» выше<br>';
+    h += '&bull; Один XML-файл годовой бухотчётности содержит данные за 3 года — достаточно загрузить один файл<br>';
+    h += '&bull; Или загрузите налоговые декларации (по прибыли / УСН) за 2023–2025 гг.';
+    h += '</div>';
+  } else if (hasAnyLoss) {
     h += '<div style="padding:14px;border-radius:10px;background:rgba(239,68,68,.06);border-left:3px solid var(--red);font-size:12px;color:var(--navy);line-height:1.6">';
-    h += '<strong style="color:var(--red)">&#9888; Рекомендация:</strong> Убытки на протяжении ' + lossYears + ' налоговых периодов подряд — это <strong>критерий №2</strong> для назначения ВНП. ';
-    h += 'ФНС подозревает сокрытие доходов или завышение расходов. Рекомендуется:<br>';
+    if (lossYears >= 2) {
+      h += '<strong style="color:var(--red)">&#9888; Рекомендация:</strong> Убытки на протяжении ' + lossYears + ' налоговых периодов подряд — это <strong>критерий №2</strong> для назначения ВНП. ';
+      h += 'ФНС подозревает сокрытие доходов или завышение расходов. Рекомендуется:<br>';
+    } else {
+      h += '<strong style="color:var(--red)">&#9888; Внимание:</strong> Обнаружен убыток в одном из периодов. При повторении убытков в следующем периоде сработает критерий №2 ФНС. Рекомендуется:<br>';
+    }
     h += '&bull; Подготовить экономическое обоснование убытков (инвестиции, сезонность, рыночная конъюнктура)<br>';
     h += '&bull; Проверить корректность отражения расходов (ст. 252, 265 НК РФ)<br>';
     h += '&bull; Рассмотреть вызов на «убыточную» комиссию — подготовить позицию';
-    h += '</div>';
-  } else if (insufficientData) {
-    h += '<div style="padding:14px;border-radius:10px;background:rgba(234,179,8,.06);border-left:3px solid #CA8A04;font-size:12px;color:var(--navy);line-height:1.6">';
-    h += '<strong style="color:#CA8A04">&#9888; Недостаточно данных:</strong> Для корректного анализа убытков по критерию №2 ФНС необходимы данные <strong>минимум за 2 налоговых периода</strong>. ';
-    h += 'Сейчас загружены данные только за <strong>' + periodsCount + ' период</strong>.<br><br>';
-    h += '<strong>Что нужно сделать:</strong><br>';
-    h += '&bull; Загрузите бухгалтерскую отчётность (XML) за предыдущие годы в разделе «Бухгалтерская отчётность»<br>';
-    h += '&bull; Или загрузите налоговые декларации (по прибыли / УСН) за 2023–2024 гг.<br>';
-    h += '&bull; Один XML-файл годовой бухотчётности содержит данные за 3 года — достаточно загрузить один файл';
-    h += '</div>';
-  } else if (isWarning) {
-    h += '<div style="padding:14px;border-radius:10px;background:rgba(234,179,8,.06);border-left:3px solid #CA8A04;font-size:12px;color:var(--navy);line-height:1.6">';
-    h += '<strong style="color:#CA8A04">&#9888; Внимание:</strong> Один убыточный период пока не является критерием для ВНП, но при повторении убытков в следующем периоде сработает критерий №2. ';
-    h += 'Рекомендуется не допускать убытков в следующем периоде или подготовить обоснование.';
     h += '</div>';
   }
 
