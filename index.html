@@ -5907,18 +5907,21 @@ function renderLossesCard(companyData) {
   const container = document.getElementById('twin-losses-result');
   if (!container) return;
 
-  // Пытаемся рассчитать из реальных данных
+  // Комплексный анализ: бухгалтерская + налоговая отчётность
   const realLosses = calculateRealLosses();
-  const lossYears = realLosses ? realLosses.lossYears : (companyData.lossYears || 0);
-  const lossDetails = realLosses ? realLosses.details : null;
-  const periodsCount = lossDetails ? lossDetails.length : 0;
-  const source = realLosses ? 'Рассчитано из загруженных бухотчётности и деклараций' : 'Рассчитано по seed-модели';
+  const rows = realLosses ? realLosses.rows : [];
+  const periodsCount = rows.length;
+  const lossYears = realLosses ? realLosses.lossYears : 0;
+  const warnings = realLosses ? realLosses.warnings : [];
 
-  // Недостаточно данных — нужно минимум 2 года для корректного анализа
+  // Есть ли убыток в ЛЮБОЙ форме отчётности хотя бы за 1 год
+  const hasAnyLoss = rows.some(r => (r.hasBuh && r.buhProfit < 0) || (r.hasTax && r.taxProfit < 0));
+  // Есть ли расхождение: налоговая прибыль < бухгалтерской (возможное занижение базы)
+  const hasTaxBelowBuh = warnings.length > 0;
+  // Недостаточно данных
   const insufficientData = periodsCount < 2;
-  // Есть ли хотя бы один убыточный год
-  const hasAnyLoss = lossDetails ? lossDetails.some(d => d.value < 0) : lossYears > 0;
 
+  // === СВЕТОФОР ===
   let statusColor, statusBg, statusText, statusIcon;
   if (insufficientData) {
     // Серый — нет данных или только 1 год
@@ -5926,19 +5929,37 @@ function renderLossesCard(companyData) {
     statusBg = 'rgba(136,146,164,.08)';
     statusText = periodsCount === 0 ? 'НЕТ ДАННЫХ' : 'НЕДОСТАТОЧНО ДАННЫХ (ЗАГРУЖЕН ' + periodsCount + ' ГОД)';
     statusIcon = '&#10067;';
-  } else if (hasAnyLoss) {
-    // Красный — 2+ года загружено и хотя бы 1 убыток
+  } else if (lossYears >= 2) {
+    // Красный — убытки 2+ года в любой форме отчётности
     statusColor = 'var(--red)';
     statusBg = 'rgba(239,68,68,.08)';
-    statusText = lossYears >= 2 ? 'УБЫТКИ ' + lossYears + ' ПЕРИОДА ПОДРЯД (РИСК ВНП)' : 'УБЫТОК В ' + lossDetails.filter(d => d.value < 0).map(d => d.year + ' г.').join(', ');
+    statusText = 'УБЫТКИ ' + lossYears + ' ПЕРИОДА ПОДРЯД (РИСК ВНП)';
+    statusIcon = '&#9888;';
+  } else if (hasAnyLoss || hasTaxBelowBuh) {
+    // Жёлтый — убыток за 1 год ИЛИ налоговая прибыль < бухгалтерской
+    statusColor = '#CA8A04';
+    statusBg = 'rgba(234,179,8,.08)';
+    if (hasAnyLoss && hasTaxBelowBuh) {
+      statusText = 'УБЫТОК + РАСХОЖДЕНИЕ НАЛОГОВОГО И БУХГАЛТЕРСКОГО УЧЁТА';
+    } else if (hasAnyLoss) {
+      statusText = 'УБЫТОК ЗА ' + rows.filter(r => (r.hasBuh && r.buhProfit < 0) || (r.hasTax && r.taxProfit < 0)).map(r => r.year + ' г.').join(', ');
+    } else {
+      statusText = 'НАЛОГОВАЯ ПРИБЫЛЬ НИЖЕ БУХГАЛТЕРСКОЙ — ВОЗМОЖНОЕ ЗАНИЖЕНИЕ БАЗЫ';
+    }
     statusIcon = '&#9888;';
   } else {
-    // Зелёный — 2+ года и все прибыльные
+    // Зелёный — 2+ года, прибыль во всех формах отчётности
     statusColor = 'var(--green)';
     statusBg = 'rgba(34,197,94,.08)';
-    statusText = 'ПРИБЫЛЬ — РИСК ОТСУТСТВУЕТ';
+    statusText = 'ПРИБЫЛЬ ВО ВСЕХ ФОРМАХ ОТЧЁТНОСТИ — РИСК ОТСУТСТВУЕТ';
     statusIcon = '&#10003;';
   }
+
+  const fmtVal = (v) => v !== null && v !== undefined ? (v / 1e6).toFixed(1) + ' млн \u20BD' : '—';
+  const badge = (v) => {
+    if (v === null || v === undefined) return '<span style="color:var(--gray)">—</span>';
+    return v < 0 ? '<span class="risk-badge high">УБЫТОК</span>' : '<span class="risk-badge low">ПРИБЫЛЬ</span>';
+  };
 
   let h = '';
 
@@ -5948,48 +5969,78 @@ function renderLossesCard(companyData) {
   h += '<strong style="color:' + statusColor + '">' + statusText + '</strong></div>';
   h += '<div style="font-size:12px;color:var(--navy);line-height:1.7">';
 
-  if (lossDetails && lossDetails.length > 0) {
-    h += '<strong>Результаты по периодам:</strong><br>';
-    h += '<div class="batch-table-wrap" style="margin:10px 0"><table class="batch-table"><thead><tr><th>Год</th><th>Источник</th><th>Результат</th><th>Сумма</th></tr></thead><tbody>';
-    lossDetails.forEach(d => {
-      const isLoss = d.value < 0;
-      h += '<tr><td><strong>' + d.year + '</strong></td><td>' + d.source + '</td>';
-      h += '<td><span class="risk-badge ' + (isLoss ? 'high' : 'low') + '">' + (isLoss ? 'УБЫТОК' : 'ПРИБЫЛЬ') + '</span></td>';
-      h += '<td style="' + (isLoss ? 'color:var(--red);font-weight:600' : '') + '">' + (d.value / 1e6).toFixed(1) + ' млн ₽</td></tr>';
+  // Таблица: сравнение бухгалтерского и налогового учёта
+  if (rows.length > 0) {
+    h += '<strong>Комплексный анализ убытков (бухгалтерский + налоговый учёт):</strong><br>';
+    h += '<div class="batch-table-wrap" style="margin:10px 0"><table class="batch-table"><thead>';
+    h += '<tr><th>Год</th><th>Бухгалтерский учёт<br><span style="font-weight:400;font-size:10px">(чистая прибыль, стр. 2400)</span></th>';
+    h += '<th>Налоговый учёт<br><span style="font-weight:400;font-size:10px">(декларация по прибыли / УСН)</span></th>';
+    h += '<th>Расхождение</th></tr></thead><tbody>';
+    rows.forEach(r => {
+      const buhStyle = r.hasBuh && r.buhProfit < 0 ? 'color:var(--red);font-weight:600' : '';
+      const taxStyle = r.hasTax && r.taxProfit < 0 ? 'color:var(--red);font-weight:600' : '';
+      const diff = (r.hasBuh && r.hasTax) ? r.taxProfit - r.buhProfit : null;
+      const diffAlert = diff !== null && diff < 0;
+      h += '<tr>';
+      h += '<td><strong>' + r.year + '</strong></td>';
+      h += '<td style="' + buhStyle + '">' + (r.hasBuh ? fmtVal(r.buhProfit) + ' ' + badge(r.buhProfit) : '<span style="color:var(--gray)">не загружено</span>') + '</td>';
+      h += '<td style="' + taxStyle + '">' + (r.hasTax ? fmtVal(r.taxProfit) + ' ' + badge(r.taxProfit) : '<span style="color:var(--gray)">не загружено</span>') + '</td>';
+      h += '<td>';
+      if (diff !== null) {
+        if (diffAlert) {
+          h += '<span style="color:var(--red);font-weight:600">&#9888; Налоговая < Бухгалтерской на ' + Math.abs(diff / 1e6).toFixed(1) + ' млн</span>';
+        } else if (diff > 0) {
+          h += '<span style="color:var(--green)">Налоговая > Бухгалтерской</span>';
+        } else {
+          h += '<span style="color:var(--green)">Совпадают</span>';
+        }
+      } else {
+        h += '<span style="color:var(--gray)">—</span>';
+      }
+      h += '</td></tr>';
     });
     h += '</tbody></table></div>';
-  } else {
-    h += 'Убыточных периодов подряд: <strong>' + lossYears + '</strong><br>';
   }
 
-  h += '<strong>Источник данных:</strong> ' + source + '<br>';
-  h += '<strong>Критерий ФНС:</strong> Отражение в бухгалтерской или налоговой отчётности убытков на протяжении нескольких налоговых периодов (критерий №2, Приказ ФНС №ММ-3-06/333@).';
+  h += '<strong>Анализируемые периоды:</strong> ' + (rows.length > 0 ? rows.map(r => r.year).join(', ') + ' гг.' : 'нет данных') + '<br>';
+  h += '<strong>Критерий ФНС:</strong> Отражение убытков в бухгалтерской или налоговой отчётности на протяжении 2+ налоговых периодов (критерий №2, Приказ ФНС №ММ-3-06/333@). ';
+  h += 'Налоговые органы анализируют данные комплексно, сопоставляя декларации по прибыли и бухгалтерский баланс.';
   h += '</div></div>';
 
+  // Блок рекомендаций
   if (insufficientData) {
     h += '<div style="padding:14px;border-radius:10px;background:rgba(136,146,164,.06);border-left:3px solid var(--gray);font-size:12px;color:var(--navy);line-height:1.6">';
-    h += '<strong style="color:var(--gray)">&#10067; Недостаточно данных:</strong> Для корректного анализа убытков по критерию №2 ФНС необходимы данные <strong>минимум за 2 налоговых периода</strong>. ';
-    if (periodsCount === 1) {
-      h += 'Сейчас загружены данные только за <strong>1 период</strong>.<br><br>';
-    } else {
-      h += 'Данные по чистой прибыли не загружены.<br><br>';
-    }
-    h += '<strong>Что нужно сделать:</strong><br>';
-    h += '&bull; Загрузите бухгалтерскую отчётность (XML) в разделе «Бухгалтерская отчётность» выше<br>';
-    h += '&bull; Один XML-файл годовой бухотчётности содержит данные за 3 года — достаточно загрузить один файл<br>';
-    h += '&bull; Или загрузите налоговые декларации (по прибыли / УСН) за 2023–2025 гг.';
+    h += '<strong style="color:var(--gray)">&#10067; Недостаточно данных:</strong> Для корректного анализа необходимы данные <strong>минимум за 2 налоговых периода</strong>. ';
+    h += periodsCount === 1 ? 'Сейчас загружен только <strong>1 период</strong>.' : 'Данные не загружены.';
+    h += '<br><br><strong>Загрузите:</strong><br>';
+    h += '&bull; Бухгалтерскую отчётность (XML) — один файл содержит данные за 3 года<br>';
+    h += '&bull; Декларации по налогу на прибыль / УСН за 2023–2025 гг.';
     h += '</div>';
-  } else if (hasAnyLoss) {
+  } else if (lossYears >= 2) {
     h += '<div style="padding:14px;border-radius:10px;background:rgba(239,68,68,.06);border-left:3px solid var(--red);font-size:12px;color:var(--navy);line-height:1.6">';
-    if (lossYears >= 2) {
-      h += '<strong style="color:var(--red)">&#9888; Рекомендация:</strong> Убытки на протяжении ' + lossYears + ' налоговых периодов подряд — это <strong>критерий №2</strong> для назначения ВНП. ';
-      h += 'ФНС подозревает сокрытие доходов или завышение расходов. Рекомендуется:<br>';
-    } else {
-      h += '<strong style="color:var(--red)">&#9888; Внимание:</strong> Обнаружен убыток в одном из периодов. При повторении убытков в следующем периоде сработает критерий №2 ФНС. Рекомендуется:<br>';
-    }
-    h += '&bull; Подготовить экономическое обоснование убытков (инвестиции, сезонность, рыночная конъюнктура)<br>';
+    h += '<strong style="color:var(--red)">&#9888; ВЫСОКИЙ РИСК:</strong> Убытки ' + lossYears + ' периода подряд — <strong>критерий №2 для назначения ВНП</strong>. ';
+    h += 'ФНС подозревает сокрытие доходов или завышение расходов.<br><br>';
+    h += '<strong>Рекомендации:</strong><br>';
+    h += '&bull; Подготовить экономическое обоснование убытков (инвестиции, сезонность, конъюнктура)<br>';
     h += '&bull; Проверить корректность отражения расходов (ст. 252, 265 НК РФ)<br>';
-    h += '&bull; Рассмотреть вызов на «убыточную» комиссию — подготовить позицию';
+    h += '&bull; Подготовить позицию для «убыточной» комиссии ФНС';
+    h += '</div>';
+  } else if (hasAnyLoss || hasTaxBelowBuh) {
+    h += '<div style="padding:14px;border-radius:10px;background:rgba(234,179,8,.06);border-left:3px solid #CA8A04;font-size:12px;color:var(--navy);line-height:1.6">';
+    if (hasAnyLoss) {
+      h += '<strong style="color:#CA8A04">&#9888; Внимание:</strong> Обнаружен убыток. При повторении в следующем периоде сработает критерий №2 ФНС.<br>';
+    }
+    if (hasTaxBelowBuh) {
+      h += '<strong style="color:#CA8A04">&#9888; Расхождение учёта:</strong> Прибыль в налоговом учёте <strong>меньше</strong>, чем в бухгалтерском. ';
+      h += 'Налоговые органы рассматривают это как признак <strong>занижения налоговой базы</strong> — разница между бухгалтерской и налоговой прибылью может указывать на необоснованные корректировки при расчёте налога на прибыль.<br>';
+      warnings.forEach(w => {
+        h += '<br>&bull; ' + w.message;
+      });
+    }
+    h += '<br><br><strong>Рекомендации:</strong><br>';
+    h += '&bull; Проверить корректность расхождений между бухгалтерским и налоговым учётом<br>';
+    h += '&bull; Подготовить обоснование разниц (постоянные/временные разницы, ПБУ 18/02)<br>';
+    h += '&bull; Не допускать убытков в следующем периоде';
     h += '</div>';
   }
 
@@ -5997,64 +6048,86 @@ function renderLossesCard(companyData) {
 }
 
 function calculateRealLosses() {
-  const details = [];
-  let consecutiveLosses = 0;
-  let maxConsecutive = 0;
+  // Комплексный анализ: собираем данные из ОБЕИХ форм отчётности по каждому году
+  const years = [2023, 2024, 2025];
+  const rows = []; // [{year, buhProfit, taxProfit, hasBuh, hasTax}]
 
-  // Проверяем бухотчётность (чистая прибыль, строка 2400)
-  if (window.buhReports) {
-    for (const year of [2023, 2024, 2025]) {
-      if (window.buhReports[year]) {
-        const netProfit = window.buhReports[year].netProfit || 0;
-        details.push({year, source: 'Бухгалтерская отчётность (стр. 2400)', value: netProfit});
+  for (const year of years) {
+    const row = { year, buhProfit: null, taxProfit: null, hasBuh: false, hasTax: false };
+
+    // 1. Бухгалтерская отчётность (чистая прибыль, стр. 2400)
+    if (window.buhReports && window.buhReports[year]) {
+      const np = window.buhReports[year].netProfit;
+      if (np !== undefined && np !== null) {
+        row.buhProfit = np;
+        row.hasBuh = true;
       }
     }
-  }
 
-  // Если бухотчётности нет — проверяем декларации
-  if (details.length === 0 && window.taxDeclarations) {
-    for (const year of [2023, 2024, 2025]) {
-      // Налог на прибыль
+    // 2. Налоговая отчётность (декларация по прибыли или УСН)
+    if (window.taxDeclarations) {
       const profitKey = 'profit_' + year;
-      if (window.taxDeclarations[profitKey]) {
-        const taxBase = window.taxDeclarations[profitKey].taxBase || 0;
-        const income = window.taxDeclarations[profitKey].income || 0;
-        const expenses = window.taxDeclarations[profitKey].expenses || 0;
-        const result = taxBase || (income - expenses);
-        details.push({year, source: 'Декларация по налогу на прибыль', value: result});
-        continue;
-      }
-      // УСН
       const usnKey = 'usn_' + year;
-      if (window.taxDeclarations[usnKey]) {
-        const income = window.taxDeclarations[usnKey].income || 0;
-        const expenses = window.taxDeclarations[usnKey].expenses || 0;
-        const result = income - expenses;
-        details.push({year, source: 'Декларация по УСН', value: result});
+      if (window.taxDeclarations[profitKey]) {
+        const d = window.taxDeclarations[profitKey];
+        const result = d.taxBase || ((d.income || 0) - (d.expenses || 0));
+        row.taxProfit = result;
+        row.hasTax = true;
+      } else if (window.taxDeclarations[usnKey]) {
+        const d = window.taxDeclarations[usnKey];
+        row.taxProfit = (d.income || 0) - (d.expenses || 0);
+        row.hasTax = true;
+      }
+    }
+
+    if (row.hasBuh || row.hasTax) rows.push(row);
+  }
+
+  if (rows.length === 0) return null;
+
+  // Анализ: убыток в ЛЮБОЙ форме отчётности
+  let lossYearsConsecutive = 0;
+  let maxConsecutive = 0;
+  let tempConsec = 0;
+  const warnings = []; // предупреждения о расхождениях
+
+  for (const row of rows) {
+    const buhLoss = row.hasBuh && row.buhProfit < 0;
+    const taxLoss = row.hasTax && row.taxProfit < 0;
+    const anyLoss = buhLoss || taxLoss;
+
+    if (anyLoss) {
+      tempConsec++;
+      maxConsecutive = Math.max(maxConsecutive, tempConsec);
+    } else {
+      tempConsec = 0;
+    }
+
+    // Проверка расхождений: налоговый убыток > бухгалтерского или налоговая прибыль < бухгалтерской
+    if (row.hasBuh && row.hasTax) {
+      if (row.taxProfit < row.buhProfit) {
+        warnings.push({
+          year: row.year,
+          type: 'tax_below_buh',
+          message: row.year + ' г.: прибыль в налоговом учёте (' + (row.taxProfit / 1e6).toFixed(1) + ' млн) меньше, чем в бухгалтерском (' + (row.buhProfit / 1e6).toFixed(1) + ' млн) — возможное занижение налоговой базы'
+        });
       }
     }
   }
 
-  if (details.length === 0) return null;
-
-  // Считаем последовательные убыточные периоды
-  for (let i = details.length - 1; i >= 0; i--) {
-    if (details[i].value < 0) {
-      consecutiveLosses++;
-    } else {
-      break;
-    }
-  }
-  // Также проверяем с начала для максимума
-  let tempConsec = 0;
-  for (const d of details) {
-    if (d.value < 0) { tempConsec++; maxConsecutive = Math.max(maxConsecutive, tempConsec); }
-    else { tempConsec = 0; }
+  // Считаем с конца для последовательных
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const r = rows[i];
+    const anyLoss = (r.hasBuh && r.buhProfit < 0) || (r.hasTax && r.taxProfit < 0);
+    if (anyLoss) lossYearsConsecutive++;
+    else break;
   }
 
   return {
-    lossYears: Math.max(consecutiveLosses, maxConsecutive),
-    details
+    lossYears: Math.max(lossYearsConsecutive, maxConsecutive),
+    rows,
+    warnings,
+    periodsCount: rows.length
   };
 }
 
