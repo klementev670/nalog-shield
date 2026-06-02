@@ -19,6 +19,7 @@
 import argparse
 import json
 import logging
+import os
 import sys
 import time
 from datetime import datetime
@@ -176,11 +177,49 @@ def parse_batch(inns: list[str], output_path: str, output_format: str = "json"):
 
 def run_server(host: str = "0.0.0.0", port: int = 5000):
     """Запуск API-сервера для интеграции с веб-приложением."""
+    from collections import defaultdict
+    import threading
     from flask import Flask, jsonify, request
     from flask_cors import CORS
 
     app = Flask(__name__)
-    CORS(app)
+
+    # CORS — только разрешённые origins (не wildcard!)
+    allowed_origins = os.environ.get("ALLOWED_ORIGINS", "http://localhost:3000,https://pikusproai.ru").split(",")
+    CORS(app, origins=allowed_origins, supports_credentials=True)
+
+    # API ключ из переменной окружения
+    API_KEY = os.environ.get("PB_PARSER_API_KEY", "")
+    if not API_KEY:
+        logger.warning("WARNING: PB_PARSER_API_KEY is not set — API открыт для всех!")
+
+    # Rate limiting: простой token bucket на поток
+    MAX_REQUESTS_PER_MINUTE = int(os.environ.get("RATE_LIMIT_PER_MINUTE", "10"))
+    request_timestamps = defaultdict(list)  # IP -> [timestamps]
+    rate_lock = threading.Lock()
+
+    def check_rate_limit(client_ip: str) -> bool:
+        """Проверка rate limit. Возвращает True если запрос разрешён."""
+        now = time.time()
+        window = 60  # 1 минута
+        with rate_lock:
+            # Удаляем старые записи
+            request_timestamps[client_ip] = [
+                t for t in request_timestamps[client_ip] if now - t < window
+            ]
+            if len(request_timestamps[client_ip]) >= MAX_REQUESTS_PER_MINUTE:
+                return False
+            request_timestamps[client_ip].append(now)
+            return True
+
+    def require_api_key():
+        """Проверка API ключа. Возвращает None если OK, иначе Response."""
+        if not API_KEY:
+            return None  # Ключ не установлен — пропускаем
+        key = request.headers.get("X-API-Key") or request.args.get("api_key")
+        if not key or key != API_KEY:
+            return jsonify({"error": "UNAUTHORIZED", "message": "Invalid or missing API key"}), 401
+        return None
 
     # Один скрейпер на все запросы
     scraper = PBNalogScraper(headless=True, timeout=30, retry_count=3)
@@ -193,6 +232,16 @@ def run_server(host: str = "0.0.0.0", port: int = 5000):
         Body: {"inn": "7707083893"}
         Response: CompanyData в формате приложения
         """
+        # Проверка API ключа
+        auth_error = require_api_key()
+        if auth_error:
+            return auth_error
+
+        # Rate limiting
+        client_ip = request.remote_addr
+        if not check_rate_limit(client_ip):
+            return jsonify({"error": "RATE_LIMITED", "message": f"Max {MAX_REQUESTS_PER_MINUTE} requests per minute"}), 429
+
         data = request.get_json(silent=True) or {}
         inn = data.get("inn", "").strip()
 
@@ -203,7 +252,9 @@ def run_server(host: str = "0.0.0.0", port: int = 5000):
 
         if isinstance(result, ErrorResponse):
             status_code = 404 if result.error == "INN_NOT_FOUND" else 400
-            return jsonify(result.model_dump()), status_code
+            # Не раскрываем внутренние ошибки
+            safe_error = {"error": result.error, "message": result.message if result.error != "PARSE_ERROR" else "Internal parsing error", "inn": inn}
+            return jsonify(safe_error), status_code
 
         # Возвращаем в формате совместимом с приложением
         return jsonify(result.to_app_format())
@@ -215,6 +266,14 @@ def run_server(host: str = "0.0.0.0", port: int = 5000):
         Body: {"inn": "7707083893"}
         Response: CompanyData полная модель
         """
+        auth_error = require_api_key()
+        if auth_error:
+            return auth_error
+
+        client_ip = request.remote_addr
+        if not check_rate_limit(client_ip):
+            return jsonify({"error": "RATE_LIMITED", "message": f"Max {MAX_REQUESTS_PER_MINUTE} requests per minute"}), 429
+
         data = request.get_json(silent=True) or {}
         inn = data.get("inn", "").strip()
 
@@ -225,7 +284,8 @@ def run_server(host: str = "0.0.0.0", port: int = 5000):
 
         if isinstance(result, ErrorResponse):
             status_code = 404 if result.error == "INN_NOT_FOUND" else 400
-            return jsonify(result.model_dump()), status_code
+            safe_error = {"error": result.error, "message": result.message if result.error != "PARSE_ERROR" else "Internal parsing error", "inn": inn}
+            return jsonify(safe_error), status_code
 
         return jsonify(result.model_dump(mode="json"))
 
@@ -235,11 +295,27 @@ def run_server(host: str = "0.0.0.0", port: int = 5000):
 
         Body: {"inns": ["7707083893", "7728240240"]}
         """
+        auth_error = require_api_key()
+        if auth_error:
+            return auth_error
+
+        client_ip = request.remote_addr
+        if not check_rate_limit(client_ip):
+            return jsonify({"error": "RATE_LIMITED", "message": f"Max {MAX_REQUESTS_PER_MINUTE} requests per minute"}), 429
+
         data = request.get_json(silent=True) or {}
         inns = data.get("inns", [])
 
         if not inns:
             return jsonify({"error": "MISSING_INNS", "message": "Укажите массив ИНН"}), 400
+
+        # Лимит batch size — максимум 50 ИНН за запрос
+        MAX_BATCH_SIZE = 50
+        if len(inns) > MAX_BATCH_SIZE:
+            return jsonify({
+                "error": "BATCH_TOO_LARGE",
+                "message": f"Максимум {MAX_BATCH_SIZE} ИНН за запрос, получено {len(inns)}"
+            }), 400
 
         results = []
         errors = []
@@ -249,7 +325,8 @@ def run_server(host: str = "0.0.0.0", port: int = 5000):
             if isinstance(result, CompanyData):
                 results.append(result.to_app_format())
             else:
-                errors.append(result.model_dump())
+                safe_err = {"error": result.error, "message": result.message if result.error != "PARSE_ERROR" else "Internal parsing error", "inn": inn}
+                errors.append(safe_err)
 
         return jsonify({"results": results, "errors": errors, "total": len(inns)})
 
@@ -285,8 +362,23 @@ def run_server(host: str = "0.0.0.0", port: int = 5000):
     logger.info(f"  POST http://localhost:{port}/api/validate    — валидация ИНН")
     logger.info(f"  POST http://localhost:{port}/api/okved/match — маппинг ОКВЭД")
 
+    import signal
+
+    def graceful_shutdown(signum, frame):
+        logger.info("Получен сигнал завершения — останавливаю скрейпер...")
+        scraper.stop()
+        sys.exit(0)
+
+    signal.signal(signal.SIGINT, graceful_shutdown)
+    signal.signal(signal.SIGTERM, graceful_shutdown)
+
+    # По умолчанию слушаем только localhost — безопаснее
+    safe_host = host if host != "0.0.0.0" else "127.0.0.1"
+    if host == "0.0.0.0":
+        logger.warning("ВНИМАНИЕ: Сервер слушает на всех интерфейсах (0.0.0.0). Для production используйте 127.0.0.1 + reverse proxy.")
+
     try:
-        app.run(host=host, port=port, debug=False)
+        app.run(host=safe_host, port=port, debug=False)
     finally:
         scraper.stop()
 

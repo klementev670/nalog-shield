@@ -13,14 +13,73 @@ const fs = require('fs');
 const path = require('path');
 const url = require('url');
 
+// Загрузка переменных окружения из .env файла
+try {
+  const envPath = path.join(__dirname, '.env');
+  if (fs.existsSync(envPath)) {
+    const envContent = fs.readFileSync(envPath, 'utf8');
+    envContent.split('\n').forEach(line => {
+      const match = line.match(/^(\w+)=(.*)$/);
+      if (match) {
+        process.env[match[1]] = match[2].replace(/^["']|["']$/g, '');
+      }
+    });
+  }
+} catch (e) {
+  console.warn('Warning: could not load .env file:', e.message);
+}
+
 const PORT = process.env.PORT || 3000;
 const PARSER_API = 'https://parser-api.com';
 const PB_NALOG = 'https://pb.nalog.ru';
 
+// API ключи из переменных окружения (НЕ хардкод!)
+// .trim() — защита от случайных пробелов / переносов строк при копипасте в env vars
+const PARSER_API_KEY = (process.env.PARSER_API_KEY || '').trim();
+const OPENAI_API_KEY = (process.env.OPENAI_API_KEY || '').trim();
+const PERPLEXITY_API_KEY = (process.env.PERPLEXITY_API_KEY || '').trim();
+const ANTHROPIC_API_KEY = (process.env.ANTHROPIC_API_KEY || '').trim();
+
+if (!OPENAI_API_KEY) console.warn('WARNING: OPENAI_API_KEY is not set in .env');
+if (!PERPLEXITY_API_KEY) console.warn('WARNING: PERPLEXITY_API_KEY is not set in .env');
+if (!ANTHROPIC_API_KEY) console.warn('WARNING: ANTHROPIC_API_KEY is not set in .env — кнопки ИИ-агента (Claude) не работают');
+
+// ===== CONSTANTS =====
+const MONTHS = {'января':'01','февраля':'02','марта':'03','апреля':'04','мая':'05','июня':'06',
+  'июля':'07','августа':'08','сентября':'09','октября':'10','ноября':'11','декабря':'12'};
+const MAX_REDIRECTS = 10;
+const MAX_POST_BODY = 1024 * 1024; // 1MB лимит POST body
+
+// ===== RATE LIMITING =====
+const rateLimit = {
+  _store: {},
+  _max: 30,           // макс запросов
+  _window: 60000,     // за 1 минуту
+  check(ip) {
+    const now = Date.now();
+    if (!this._store[ip]) this._store[ip] = [];
+    this._store[ip] = this._store[ip].filter(t => now - t < this._window);
+    if (this._store[ip].length >= this._max) return false;
+    this._store[ip].push(now);
+    return true;
+  }
+};
+
+// ===== GLOBAL ERROR HANDLERS =====
+process.on('unhandledRejection', (reason, promise) => {
+  console.error('[FATAL] Unhandled Promise Rejection:', reason);
+});
+process.on('uncaughtException', (err) => {
+  console.error('[FATAL] Uncaught Exception:', err);
+});
+
 const MIME = {
-  '.html': 'text/html; charset=utf-8', '.css': 'text/css',
-  '.js': 'application/javascript', '.json': 'application/json',
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon'
+  '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8', '.json': 'application/json',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
+  '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf',
+  '.webp': 'image/webp', '.xml': 'application/xml', '.map': 'application/json',
+  '.pdf': 'application/pdf'
 };
 
 // POST-запрос к pb.nalog.ru
@@ -52,7 +111,7 @@ function pbPost(endpoint, postData) {
 }
 
 // GET-запрос с получением HTML
-function httpGet(targetUrl) {
+function httpGet(targetUrl, maxRedirects = MAX_REDIRECTS) {
   return new Promise((resolve, reject) => {
     const mod = targetUrl.startsWith('https') ? https : http;
     mod.get(targetUrl, {
@@ -63,12 +122,16 @@ function httpGet(targetUrl) {
       },
       timeout: 20000
     }, (res) => {
-      // Обработка редиректов
+      // Обработка редиректов с лимитом
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        if (maxRedirects <= 0) {
+          reject(new Error('Too many redirects'));
+          return;
+        }
         const redirectUrl = res.headers.location.startsWith('http')
           ? res.headers.location
           : new URL(res.headers.location, targetUrl).href;
-        httpGet(redirectUrl).then(resolve).catch(reject);
+        httpGet(redirectUrl, maxRedirects - 1).then(resolve).catch(reject);
         return;
       }
       let body = '';
@@ -93,8 +156,8 @@ function parseRusprofileHTML(html, inn) {
   const nameMatch = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/);
   if (nameMatch) result.name = decodeHTML(nameMatch[1].replace(/<[^>]+>/g, '')).trim();
 
-  // ОГРН
-  const ogrnMeta = html.match(/ОГРН\s+(1\d{12})/);
+  // ОГРН (ЮЛ 13 знаков) или ОГРНИП (ИП 15 знаков)
+  const ogrnMeta = html.match(/ОГРНИП\s+(3\d{14})/) || html.match(/ОГРН\s+(1\d{12})/);
   if (ogrnMeta) result.ogrn = ogrnMeta[1];
 
   // КПП — <span id="clip_kpp">720301001</span>
@@ -113,11 +176,10 @@ function parseRusprofileHTML(html, inn) {
   const taxDateMatch = html.match(/Налоговый орган[\s\S]{0,300}с\s+(\d{1,2}\s+\S+\s+\d{4})\s*г\./);
   if (taxDateMatch) {
     // Конвертируем "1 августа 2014" в "01.08.2014"
-    const months = {'января':'01','февраля':'02','марта':'03','апреля':'04','мая':'05','июня':'06',
-      'июля':'07','августа':'08','сентября':'09','октября':'10','ноября':'11','декабря':'12'};
+    // uses global MONTHS constant
     const parts = taxDateMatch[1].split(/\s+/);
-    if (parts.length === 3 && months[parts[1]]) {
-      result.dateRegNO = parts[0].padStart(2, '0') + '.' + months[parts[1]] + '.' + parts[2];
+    if (parts.length === 3 && MONTHS[parts[1]]) {
+      result.dateRegNO = parts[0].padStart(2, '0') + '.' + MONTHS[parts[1]] + '.' + parts[2];
     }
   }
 
@@ -134,10 +196,8 @@ function parseRusprofileHTML(html, inn) {
   const dirBlock = html.match(/Руководитель[\s\S]{0,1500}/);
   if (dirBlock) {
     const block = dirBlock[0];
-    // Должность
     const posMatch = block.match(/chief-title">(\w[^<]{2,30})<\/span>\s*<span class="company-info/);
     const position = posMatch ? posMatch[1].trim() : '';
-    // ФИО и ИНН из ссылки "/person/name-INNINNINN"
     const personMatch = block.match(/\/person\/[^"]*?(\d{12})"[\s\S]{0,300}?margin-right[^>]*>([^<]+)/);
     if (personMatch) {
       result.masruk = [{
@@ -145,6 +205,15 @@ function parseRusprofileHTML(html, inn) {
         inn: personMatch[1],
         position: position || 'Директор'
       }];
+    }
+  }
+
+  // Для ИП: если нет блока Руководитель — берём ФИО из заголовка h1 (формат "ИП Фамилия Имя Отчество")
+  if (!result.masruk) {
+    const ipNameMatch = result.name && result.name.match(/^ИП\s+(.+)/i);
+    if (ipNameMatch) {
+      result.masruk = [{ name: ipNameMatch[1].trim(), inn: inn, position: 'Индивидуальный предприниматель' }];
+      result.masuchr = [];
     }
   }
 
@@ -167,11 +236,10 @@ function parseRusprofileHTML(html, inn) {
     // Дата МСП
     const mspDate = html.match(/присвоен\s+(\d{1,2}\s+\S+\s+\d{4})\s*г\./);
     if (mspDate) {
-      const months = {'января':'01','февраля':'02','марта':'03','апреля':'04','мая':'05','июня':'06',
-        'июля':'07','августа':'08','сентября':'09','октября':'10','ноября':'11','декабря':'12'};
+      // uses global MONTHS constant
       const parts = mspDate[1].split(/\s+/);
-      if (parts.length === 3 && months[parts[1]]) {
-        result.mspDate = parts[0].padStart(2, '0') + '.' + months[parts[1]] + '.' + parts[2];
+      if (parts.length === 3 && MONTHS[parts[1]]) {
+        result.mspDate = parts[0].padStart(2, '0') + '.' + MONTHS[parts[1]] + '.' + parts[2];
       }
     }
   }
@@ -220,8 +288,10 @@ function parseRusprofileHTML(html, inn) {
 async function fetchFromRusprofile(inn) {
   console.log(`  [rusprofile] Поиск ИНН ${inn}...`);
 
-  // Шаг 1: Поиск — получаем URL карточки
-  const searchResult = await httpGet(`https://www.rusprofile.ru/search?query=${inn}&type=ul`);
+  // Шаг 1: Поиск — 12-значный ИНН = ИП (type=ip), 10-значный = ЮЛ (type=ul)
+  // Для надёжности пробуем оба если первый не нашёл
+  const searchType = inn.length === 12 ? 'ip' : 'ul';
+  const searchResult = await httpGet(`https://www.rusprofile.ru/search?query=${inn}&type=${searchType}`);
   if (searchResult.status !== 200) throw new Error('rusprofile search failed: ' + searchResult.status);
 
   // Ищем ВСЕ ссылки на карточки и находим ту, где ИНН совпадает
@@ -245,41 +315,40 @@ async function fetchFromRusprofile(inn) {
 
   if (!bestLink) throw new Error('Компания не найдена на rusprofile.ru');
 
-  // Шаг 2: Получаем полную карточку
-  const cardUrl = `https://www.rusprofile.ru${bestLink}`;
-  console.log(`  [rusprofile] Карточка: ${cardUrl}`);
-  const cardResult = await httpGet(cardUrl);
-  if (cardResult.status !== 200) throw new Error('rusprofile card failed: ' + cardResult.status);
-
-  // Проверяем что ИНН на странице совпадает с запрошенным
-  const pageInn = cardResult.body.match(/clip_inn[^>]*>(\d{10,12})/);
-  if (pageInn && pageInn[1] !== inn) {
-    console.log(`  [rusprofile] ИНН не совпадает: найден ${pageInn[1]}, нужен ${inn}. Ищем дальше...`);
-    // Пробуем другие ссылки
-    for (const link of allLinks) {
-      const m = link.match(/href="(\/id\/\d+)"/);
-      if (m && m[1] !== bestLink) {
-        const altResult = await httpGet(`https://www.rusprofile.ru${m[1]}`);
-        if (altResult.status === 200) {
-          const altInn = altResult.body.match(/clip_inn[^>]*>(\d{10,12})/);
-          if (altInn && altInn[1] === inn) {
-            console.log(`  [rusprofile] Найдена правильная карточка: ${m[1]}`);
-            const rpResult = parseRusprofileHTML(altResult.body, inn);
-            rpResult._rpUrl = m[1];
-            rpResult._rpBody = altResult.body;
-            return rpResult;
-          }
-        }
+  // Шаг 2: Загружаем и валидируем карточку
+  // Вспомогательная функция: проверяет что карточка соответствует запросу
+  const isCardValid = (body, targetInn) => {
+    const pageInn = body.match(/clip_inn[^>]*>(\d{10,12})/);
+    if (pageInn && pageInn[1] !== targetInn) return false;
+    // ЮЛ (10-значный ИНН): карточка не должна быть ИП (ОГРНИП = 15 знаков)
+    if (targetInn.length === 10) {
+      const pageOgrn = body.match(/ОГРНИП\s+(3\d{14})/);
+      if (pageOgrn) {
+        console.log(`  [rusprofile] Карточка — это ИП (ОГРНИП), а нужно ЮЛ. Пропускаем.`);
+        return false;
       }
     }
-    // Компания не найдена на rusprofile — не используем неправильные данные
-    throw new Error('Компания с ИНН ' + inn + ' не найдена на rusprofile.ru (найден другой ИНН: ' + pageInn[1] + ')');
+    return true;
+  };
+
+  // Пробуем bestLink, потом остальные если не подошёл
+  const linksToTry = [bestLink, ...allLinks.map(l => { const m = l.match(/href="(\/id\/\d+)"/); return m ? m[1] : null; }).filter(l => l && l !== bestLink)];
+
+  for (const link of linksToTry) {
+    const cardUrl = `https://www.rusprofile.ru${link}`;
+    console.log(`  [rusprofile] Карточка: ${cardUrl}`);
+    const cardResult = await httpGet(cardUrl);
+    if (cardResult.status !== 200) continue;
+
+    if (!isCardValid(cardResult.body, inn)) continue;
+
+    const rpResult = parseRusprofileHTML(cardResult.body, inn);
+    rpResult._rpUrl = link;
+    rpResult._rpBody = cardResult.body;
+    return rpResult;
   }
 
-  const rpResult = parseRusprofileHTML(cardResult.body, inn);
-  rpResult._rpUrl = bestLink;
-  rpResult._rpBody = cardResult.body;
-  return rpResult;
+  throw new Error('Компания с ИНН ' + inn + ' не найдена на rusprofile.ru');
 }
 
 // Конвертация "101,3 млн руб." в число (глобальная для переиспользования)
@@ -325,8 +394,13 @@ function parseCheckoHTML(html) {
                          html.match(/(ИНДИВИДУАЛЬНЫЙ ПРЕДПРИНИМАТЕЛЬ[^<"]*)/i);
   if (fullNameMatch) fin.fullName = decodeHTML(fullNameMatch[1]).trim();
   // Адрес: "625046, Тюменская область, г. Тюмень, ул. ..."
-  const addrMatch = html.match(/(\d{6},\s*[^<"]{10,120})/);
-  if (addrMatch) fin.address = decodeHTML(addrMatch[1]).replace(/\s*-\s*Директор.*$/, '').replace(/\s*-\s*Реквизиты.*$/, '').trim();
+  // Ищем все кандидатов с индексом, берём первый похожий на реальный адрес (не SEO-мусор)
+  const addrCandidates = html.match(/\d{6},\s*[^<"]{10,200}/g) || [];
+  const addrMatch = addrCandidates.find(a =>
+    /обл(?:асть)?|край|респ|округ|г[.\s]+\w|ул[.\s]+\w|пр[.\s]+\w|ш[.\s]+\w|пер[.\s]+\w/i.test(a) &&
+    !/огрн|реквизиты|контакты|регистрация|связи|скачать|карточка/i.test(a)
+  );
+  if (addrMatch) fin.address = decodeHTML(addrMatch).replace(/\s*-\s*Директор.*$/, '').replace(/\s*-\s*Реквизиты.*$/, '').trim();
 
   // Выручка (доход)
   const revMatch = html.match(/[Вв]ыручка[\s\S]{0,200}?([\d,.\s]+\s*(?:млн|тыс|млрд)\s*руб)/i);
@@ -391,10 +465,10 @@ function parseCheckoHTML(html) {
     fin.ogrn = ogrnMatch[1];
     fin.dateRegRaw = ogrnMatch[2]; // "12 января 2009"
     // Конвертируем в dd.mm.yyyy
-    const months = {'января':'01','февраля':'02','марта':'03','апреля':'04','мая':'05','июня':'06','июля':'07','августа':'08','сентября':'09','октября':'10','ноября':'11','декабря':'12'};
+    // uses global MONTHS constant
     const dp = fin.dateRegRaw.match(/(\d{1,2})\s+(\S+)\s+(\d{4})/);
-    if (dp && months[dp[2]]) {
-      fin.dateReg = dp[1].padStart(2, '0') + '.' + months[dp[2]] + '.' + dp[3];
+    if (dp && MONTHS[dp[2]]) {
+      fin.dateReg = dp[1].padStart(2, '0') + '.' + MONTHS[dp[2]] + '.' + dp[3];
     }
   }
 
@@ -545,12 +619,27 @@ function parseCheckoHTML(html) {
 async function fetchFromChecko(inn, ogrn, name) {
   if (!ogrn) throw new Error('ОГРН не указан');
 
-  // Попытка 1: просто ОГРН (основной формат checko.ru)
-  console.log(`  [checko] Запрос: /company/${ogrn}`);
-  let result = await httpGet(`https://checko.ru/company/${ogrn}`);
+  // ИП имеет ОГРНИП 15 знаков и URL /entrepreneur/...
+  const isIP = String(ogrn).length === 15;
+  const baseSeg = isIP ? 'entrepreneur' : 'company';
 
-  // Попытка 2: имя + ОГРН (старый формат)
-  if (result.status !== 200 && name) {
+  // Для ИП checko требует URL вида /entrepreneur/<slug>-<огрнип>; находим slug через поиск
+  let urlPath = `/${baseSeg}/${ogrn}`;
+  if (isIP) {
+    try {
+      const sr = await httpGet(`https://checko.ru/search?query=${inn}`);
+      if (sr.status === 200) {
+        const m = sr.body.match(new RegExp(`/entrepreneur/([a-z0-9-]+${ogrn})`, 'i'));
+        if (m) urlPath = '/entrepreneur/' + m[1];
+      }
+    } catch(e) {}
+  }
+
+  console.log(`  [checko] Запрос: ${urlPath}`);
+  let result = await httpGet(`https://checko.ru${urlPath}`);
+
+  // Попытка 2: имя + ОГРН (старый формат) — для ЮЛ когда не нашлось по голому ОГРН
+  if (result.status !== 200 && name && !isIP) {
     const nameSlug = (name || '').toLowerCase()
       .replace(/^(ооо|оао|пао|ао|зао)\s*"?/i, '')
       .replace(/"$/,'')
@@ -571,8 +660,8 @@ async function fetchFromChecko(inn, ogrn, name) {
   // Дозагрузка детальных арбитражных дел
   if (fin.arbitrTotal > 0) {
     try {
-      console.log(`  [checko] Загрузка арбитражных дел: /company/${ogrn}/legal-cases/data`);
-      const arbResult = await httpGet(`https://checko.ru/company/${ogrn}/legal-cases/data`);
+      console.log(`  [checko] Загрузка арбитражных дел: ${urlPath}/legal-cases/data`);
+      const arbResult = await httpGet(`https://checko.ru${urlPath}/legal-cases/data`);
       if (arbResult.status === 200) {
         const cases = [];
         // Парсим каждое дело: номер, дата, категория, стороны, сумма
@@ -661,7 +750,306 @@ async function fetchFromChecko(inn, ogrn, name) {
   return fin;
 }
 
-// Полный сбор данных о компании: pb.nalog.ru → rusprofile.ru + checko.ru (fallback)
+// === bo.nalog.ru — официальная бухгалтерская отчётность ФНС (без ключей) ===
+async function fetchFromBoNalog(inn) {
+  try {
+    const searchRes = await httpGet(`https://bo.nalog.ru/nbo/organizations/?query=${inn}&page=0`);
+    if (searchRes.status !== 200 || !searchRes.body) return null;
+    let orgList;
+    try { orgList = JSON.parse(searchRes.body); } catch(e) { return null; }
+    const orgs = (orgList && orgList.content) || (Array.isArray(orgList) ? orgList : []);
+    const org = orgs.find(o => o && (o.inn === inn || String(o.inn) === inn));
+    if (!org || !org.id) { console.log('  [bo.nalog] не найдено'); return null; }
+    const out = { source: 'bo.nalog.ru', boOrgId: org.id };
+    if (org.fullName) out.nameFull = org.fullName;
+    if (org.shortName) out.name = org.shortName;
+    if (org.ogrn) out.ogrn = String(org.ogrn);
+    if (org.okopf) out.okopf = org.okopf;
+    if (org.okvedName) out.okved_name = org.okvedName;
+    if (org.okved) out.okved = org.okved;
+
+    const bfoListRes = await httpGet(`https://bo.nalog.ru/nbo/organizations/${org.id}/bfo/`);
+    if (bfoListRes.status === 200 && bfoListRes.body) {
+      let bfoList;
+      try { bfoList = JSON.parse(bfoListRes.body); } catch(e) { bfoList = null; }
+      if (Array.isArray(bfoList) && bfoList.length > 0) {
+        const latest = bfoList.sort((a, b) => (b.period || 0) - (a.period || 0))[0];
+        out.bfoYear = latest.period;
+        if (latest.id) {
+          const bfoRes = await httpGet(`https://bo.nalog.ru/nbo/bfo/${latest.id}`);
+          if (bfoRes.status === 200 && bfoRes.body) {
+            try {
+              const bfo = JSON.parse(bfoRes.body);
+              const c = bfo && bfo.correction;
+              if (c) {
+                if (c.financialResult2110 != null) out.income = c.financialResult2110;
+                if (c.financialResult2120 != null) out.expense = c.financialResult2120;
+                if (c.financialResult2400 != null) out.profit = c.financialResult2400;
+                if (c.financialResult2410 != null) out.taxProfit = c.financialResult2410;
+                if (c.balance1600 != null) out.balanceTotal = c.balance1600;
+              }
+              console.log(`  [bo.nalog] ${out.bfoYear || '?'}г выручка: ${out.income || '—'} прибыль: ${out.profit || '—'}`);
+            } catch(e) { console.log('  [bo.nalog] bfo parse error:', e.message); }
+          }
+        }
+      }
+    }
+    return out;
+  } catch(e) {
+    console.log(`  [bo.nalog] error: ${e.message}`);
+    return null;
+  }
+}
+
+// === DuckDuckGo lite поиск — для обогащения контекста локальной модели ===
+async function searchDuckDuckGo(query, maxResults = 5) {
+  try {
+    const encoded = encodeURIComponent(query);
+    // lite.duckduckgo.com — простой HTML без JS, проще парсить и меньше блокировок
+    const result = await new Promise((resolve, reject) => {
+      const options = {
+        hostname: 'lite.duckduckgo.com',
+        port: 443,
+        path: '/lite/?q=' + encoded + '&kl=ru-ru',
+        method: 'GET',
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'ru-RU,ru;q=0.9,en;q=0.7',
+          'Accept-Encoding': 'identity',
+          'Connection': 'keep-alive'
+        }
+      };
+      const req = https.request(options, (res) => {
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', c => body += c);
+        res.on('end', () => resolve({ status: res.statusCode, body }));
+      });
+      req.on('error', reject);
+      req.setTimeout(10000, () => { req.destroy(); reject(new Error('DDG timeout')); });
+      req.end();
+    });
+
+    if (result.status !== 200) {
+      console.log(`  [DDG] HTTP ${result.status} for "${query}"`);
+      return [];
+    }
+
+    const items = [];
+    // lite DDG: ссылки в <a class="result-link"> и сниппеты в <td class="result-snippet">
+    const linkRe    = /<a[^>]+class="result-link"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+    const snippetRe = /<td[^>]+class="result-snippet"[^>]*>([\s\S]*?)<\/td>/gi;
+
+    const links = []; let m;
+    while ((m = linkRe.exec(result.body)) !== null) {
+      links.push({ url: m[1], title: decodeHTML(m[2].replace(/<[^>]+>/g, '')).trim() });
+    }
+    const snippets = [];
+    while ((m = snippetRe.exec(result.body)) !== null) {
+      snippets.push(decodeHTML(m[1].replace(/<[^>]+>/g, '')).trim());
+    }
+
+    for (let i = 0; i < Math.min(links.length, maxResults); i++) {
+      if (links[i].title) {
+        items.push({ title: links[i].title, url: links[i].url, snippet: snippets[i] || '' });
+      }
+    }
+    console.log(`  [DDG] "${query.substring(0, 40)}..." → ${items.length} результатов`);
+    return items;
+  } catch(e) {
+    console.log(`  [DDG] error: ${e.message}`);
+    return [];
+  }
+}
+
+// === zakupki.gov.ru — тендеры и госконтракты по ИНН ===
+async function fetchFromZakupki(inn) {
+  try {
+    const searchRes = await httpGet(`https://zakupki.gov.ru/epz/contract/search/results.html?searchString=${inn}&morphology=on&pageNumber=1&sortDirection=false&recordsPerPage=_10&sortBy=UPDATE_DATE`);
+    if (searchRes.status !== 200) return null;
+    const html = searchRes.body;
+    const out = { source: 'zakupki.gov.ru', contracts: [], total: 0 };
+
+    // Общее кол-во контрактов
+    const totalMatch = html.match(/Найдено\s+([\d\s]+)\s+контракт/i) || html.match(/(\d+)\s+результат/i);
+    if (totalMatch) out.total = parseInt(totalMatch[1].replace(/\s/g, ''));
+
+    // Парсим карточки контрактов
+    const cardBlocks = html.split('registry-entry__header-mid__number');
+    for (let i = 1; i < cardBlocks.length && out.contracts.length < 5; i++) {
+      const block = cardBlocks[i];
+      const numMatch   = block.match(/href="([^"]*contract[^"]*)"[^>]*>([\d\-\/]+)</i);
+      const sumMatch   = block.match(/([\d\s]+[,.]\d+)\s*руб/i);
+      const dateMatch  = block.match(/(\d{2}\.\d{2}\.\d{4})/);
+      const custMatch  = block.match(/Заказчик[^:]*:\s*<[^>]*>([^<]+)</i) || block.match(/>([^<]{5,80}(?:ООО|АО|МУП|ФГУ|ФГУП)[^<]{3,60})</i);
+      if (numMatch || sumMatch) {
+        out.contracts.push({
+          number:   numMatch   ? numMatch[2].trim()                                     : '',
+          sum:      sumMatch   ? parseInt(sumMatch[1].replace(/[\s,]/g,''))              : 0,
+          date:     dateMatch  ? dateMatch[1]                                            : '',
+          customer: custMatch  ? decodeHTML(custMatch[1]).trim().substring(0, 80)       : ''
+        });
+      }
+    }
+
+    // Сумма всех найденных контрактов
+    out.totalSum = out.contracts.reduce((s, c) => s + (c.sum || 0), 0);
+    console.log(`  [zakupki] ${out.total} контрактов, найдено в HTML: ${out.contracts.length}, сумма: ${out.totalSum}`);
+    return out;
+  } catch(e) {
+    console.log(`  [zakupki] error: ${e.message}`);
+    return null;
+  }
+}
+
+// === zachestnyibiznes.ru — дополнительные реквизиты ===
+async function fetchFromZachestny(inn) {
+  try {
+    const res = await httpGet(`https://zachestnyibiznes.ru/company/ul/${inn}`);
+    if (res.status !== 200) return null;
+    const html = res.body;
+    const out = {};
+    const strip = s => s ? s.replace(/<[^>]+>/g,'').replace(/\s+/g,' ').trim() : '';
+    const dateMatch = html.match(/Дата регистрации[\s\S]{0,200}?(\d{2}\.\d{2}\.\d{4})/i);
+    if (dateMatch) out.dateReg = dateMatch[1];
+    const addrMatch = html.match(/Юридический адрес[\s\S]{0,300}?<[^>]+>([^<]{10,200})<\/[^>]+>/i);
+    if (addrMatch) out.adress = strip(addrMatch[1]);
+    const staffMatch = html.match(/Среднесписочная численность[\s\S]{0,100}?(\d+)\s*чел/i);
+    if (staffMatch) out.employees = parseInt(staffMatch[1]);
+    const okvedMatch = html.match(/(\d{2}\.\d{1,2}(?:\.\d{1,2})?)\s*[-–]\s*([^<\n]{5,120})/);
+    if (okvedMatch) { out.okved = okvedMatch[1]; out.okved_name = okvedMatch[2].trim(); }
+    const statusMatch = html.match(/(Действующая|Действующий|Ликвидирована|Ликвидирован)/i);
+    if (statusMatch) out.statusORGDesc = statusMatch[1];
+    console.log(`  [zachestny] dateReg: ${out.dateReg||'—'}, адрес: ${out.adress ? out.adress.substring(0,40) : '—'}`);
+    return out;
+  } catch(e) {
+    console.log(`  [zachestny] error: ${e.message}`);
+    return null;
+  }
+}
+
+// === list-org.com — простой парсинг реквизитов из HTML (без ключей) ===
+async function fetchFromListOrg(inn) {
+  try {
+    const searchRes = await httpGet(`https://www.list-org.com/search?val=${inn}&type=inn`);
+    if (searchRes.status !== 200 || !searchRes.body) return null;
+    const linkMatch = searchRes.body.match(/(?:href=")?(\/company\/\d+)/);
+    if (!linkMatch) { console.log('  [list-org] не найдено'); return null; }
+    const profileRes = await httpGet(`https://www.list-org.com${linkMatch[1]}`);
+    if (profileRes.status !== 200) return null;
+    const html = profileRes.body;
+    const stripTags = s => s ? s.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim() : '';
+    const out = { source: 'list-org.com' };
+    const titleMatch = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
+    if (titleMatch) {
+      out.name = stripTags(titleMatch[1]).replace(/^Организация\s+/i, '').replace(/^Индивидуальный предприниматель\s+/i, 'ИП ').trim();
+    }
+    const ogrnMatch = html.match(/ОГРН[\s\S]{0,40}?(\d{13,15})/);
+    if (ogrnMatch) out.ogrn = ogrnMatch[1];
+    const innMatch = html.match(/ИНН[\s\S]{0,40}?(\d{10,12})/);
+    if (innMatch) out.inn = innMatch[1];
+    const kppMatch = html.match(/КПП[\s\S]{0,40}?(\d{9})/);
+    if (kppMatch) out.kpp = kppMatch[1];
+    const regMatch = html.match(/Дата (регистрации|присвоения ОГРН)[\s\S]{0,80}?(\d{2}\.\d{2}\.\d{4})/);
+    if (regMatch) out.dateReg = regMatch[2];
+    const addrMatch = html.match(/Адрес[\s\S]{0,80}?<td[^>]*>([\s\S]*?)<\/td>/i);
+    if (addrMatch) out.adress = stripTags(addrMatch[1]);
+    const okvedMatch = html.match(/(\d{2}\.\d{1,2}(?:\.\d{1,2})?)\s*[-–—]\s*([^<\n]{5,200})/);
+    if (okvedMatch) { out.okved = okvedMatch[1]; out.okved_name = okvedMatch[2].trim(); }
+    const dirMatch = html.match(/(Руководитель|Генеральный директор|Директор|ИП)[\s\S]{0,200}?<a[^>]*href="\/person\/([^"]+)"[^>]*>([^<]+)<\/a>/i);
+    if (dirMatch) { out.masruk = [{ name: dirMatch[3].trim(), inn: '', position: dirMatch[1] }]; }
+    const capMatch = html.match(/Уставн[ыо][^<]*капитал[\s\S]{0,100}?([\d\s,.]+)\s*(?:руб|₽)/i);
+    if (capMatch) out.capital = capMatch[1].replace(/\s/g, '').replace(',', '.');
+    console.log(`  [list-org] ${out.name || '?'} ОГРН: ${out.ogrn || '—'} ОКВЭД: ${out.okved || '—'}`);
+    return out;
+  } catch(e) {
+    console.log(`  [list-org] error: ${e.message}`);
+    return null;
+  }
+}
+
+// === egrul.nalog.ru — поиск (авторитетный источник ФНС) ===
+async function _egrulSearch(inn) {
+  const data = `vyp3CaptchaToken=&page=&query=${inn}&region=&PreventChromeAutocomplete=`;
+  const searchToken = await new Promise((resolve, reject) => {
+    const req = https.request({
+      hostname: 'egrul.nalog.ru', port: 443, path: '/', method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Content-Length': Buffer.byteLength(data),
+        'User-Agent': 'Mozilla/5.0',
+        'Accept': 'application/json'
+      }
+    }, res => {
+      let body = '';
+      res.on('data', c => body += c);
+      res.on('end', () => { try { resolve(JSON.parse(body).t); } catch(e) { reject(new Error('search-token parse: ' + e.message)); } });
+    });
+    req.on('error', reject);
+    req.setTimeout(15000, () => { req.destroy(); reject(new Error('search-token timeout')); });
+    req.write(data); req.end();
+  });
+  if (!searchToken) return { rows: [] };
+  const searchRes = await httpGet(`https://egrul.nalog.ru/search-result/${searchToken}`);
+  if (searchRes.status !== 200 || !searchRes.body) return { rows: [] };
+  return JSON.parse(searchRes.body);
+}
+
+async function fetchFromEgrul(inn) {
+  try {
+    const sr = await _egrulSearch(inn);
+    const rows = (sr && sr.rows) || [];
+    const row = rows.find(r => r.i === inn) || rows[0];
+    if (!row) { console.log('  [egrul] не найдено'); return null; }
+    const out = { source: 'egrul.nalog.ru' };
+    if (row.n) out.name = row.n;
+    if (row.o) out.ogrn = String(row.o);
+    if (row.r) out.dateReg = row.r;
+    if (row.k) out.entityType = row.k;   // 'fl' = ИП, 'ul' = ЮЛ
+    if (row.a) out.adress = row.a;
+    if (row.i) out.inn = row.i;
+    if (row.c) out.statusORGDesc = row.c;
+    if (row.e) out.dateLiquidation = row.e;
+    if (row.t) out._egrulToken = row.t;  // токен для скачивания PDF выписки
+    console.log(`  [egrul] ${out.name || '?'} (${out.entityType === 'fl' ? 'ИП' : 'ЮЛ'}) ОГРН: ${out.ogrn || '—'}`);
+    return out;
+  } catch(e) {
+    console.log(`  [egrul] error: ${e.message}`);
+    return null;
+  }
+}
+
+// === egrul.nalog.ru — скачать PDF выписку ===
+async function fetchEgrulPdf(inn) {
+  const sr = await _egrulSearch(inn);
+  const rows = (sr && sr.rows) || [];
+  const row = rows.find(r => r.i === inn) || rows[0];
+  if (!row || !row.t) throw new Error('Запись по ИНН не найдена в ЕГРЮЛ/ЕГРИП');
+  await httpGet(`https://egrul.nalog.ru/vyp-request/${row.t}`);
+  let ready = false;
+  for (let i = 0; i < 15; i++) {
+    await new Promise(r => setTimeout(r, 1500));
+    try {
+      const stRes = await httpGet(`https://egrul.nalog.ru/vyp-status/${row.t}`);
+      const st = JSON.parse(stRes.body);
+      if (Array.isArray(st) ? st.some(s => s.status === 'ready') : st.status === 'ready') { ready = true; break; }
+    } catch(e) {}
+  }
+  if (!ready) throw new Error('Выписка не сформирована (таймаут)');
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    const req = https.get(`https://egrul.nalog.ru/vyp-download/${row.t}`, res => {
+      if (res.statusCode !== 200) { reject(new Error('download HTTP ' + res.statusCode)); return; }
+      res.on('data', c => chunks.push(c));
+      res.on('end', () => resolve(Buffer.concat(chunks)));
+    });
+    req.on('error', reject);
+    req.setTimeout(20000, () => { req.destroy(); reject(new Error('download timeout')); });
+  });
+}
+
+// Полный сбор данных о компании: pb.nalog.ru → rusprofile.ru → egrul.nalog.ru → list-org.com → checko.ru
 async function fetchFullCompanyData(inn) {
   const isIP = inn.length === 12;
   let rpData = null;
@@ -698,7 +1086,8 @@ async function fetchFullCompanyData(inn) {
   // Попытка 2: rusprofile.ru (реквизиты, директор, учредители) — если pb.nalog.ru не дал, нет директора или нет названия
   if (!rpData || !rpData.masruk || rpData.masruk.length === 0 || !rpData.name) {
     try {
-      const rpResult = await fetchFromRusprofile(inn);
+      const rpTimeout = new Promise((_, reject) => setTimeout(() => reject(new Error('rusprofile timeout 12s')), 12000));
+      const rpResult = await Promise.race([fetchFromRusprofile(inn), rpTimeout]);
       if (rpResult && (rpResult.ogrn || rpResult.name)) {
         // Проверяем что ИНН совпадает (rusprofile может найти другую компанию)
         if (rpResult.inn && rpResult.inn !== inn) {
@@ -726,74 +1115,108 @@ async function fetchFullCompanyData(inn) {
     }
   }
 
-  // Если rusprofile не нашёл — создаём базовый объект из parser-api данных
-  if (!rpData) {
-    console.log(`  [fallback] Создаём объект из parser-api + checko.ru`);
-    rpData = { inn, success: true, source: 'parser-api.com' };
-    // Пробуем получить базовые данные из parser-api (с проверкой лимита)
-    try {
-      const parserResp = await new Promise((resolve, reject) => {
-        https.get(`https://parser-api.com/parser/nalog_pb_api/search_org?key=1647a4568eb6e0964732db20597724af&inn=${inn}`, res => {
-          let body = '';
-          res.on('data', c => body += c);
-          res.on('end', () => { try { resolve(JSON.parse(body)); } catch(e) { reject(e); } });
-        }).on('error', reject);
+  // Попытка 2.4: egrul.nalog.ru — официальный ФНС источник (самый надёжный для ИП)
+  if (!rpData || !rpData.ogrn || !rpData.name) {
+    const eg = await fetchFromEgrul(inn);
+    if (eg && (eg.ogrn || eg.name)) {
+      if (!rpData) rpData = { inn, success: true, source: 'egrul.nalog.ru' };
+      const fields = ['name','ogrn','dateReg','adress','statusORGDesc','dateLiquidation'];
+      fields.forEach(f => {
+        if (eg[f] && (rpData[f] === undefined || rpData[f] === '')) {
+          rpData[f] = eg[f];
+          console.log(`  [egrul→merge] ${f}`);
+        }
       });
-      // Проверяем лимит — если исчерпан, не пытаемся парсить
-      if (parserResp.error_code === 40305) {
-        console.log(`  [parser-api] Лимит запросов исчерпан — пропускаем, используем checko.ru`);
-      } else if (parserResp.success && parserResp.org && parserResp.org.length > 0) {
-        const o = parserResp.org[0];
-        // Копируем ВСЕ доступные поля из parser-api
-        rpData.name = o.name || '';
-        rpData.name_short = o.name_short || o.abbreviated_name || '';
-        rpData.okved = o.okved || '';
-        rpData.okved_name = o.okved_name || '';
-        rpData.adress = o.address || o.adress || '';
-        // Реквизиты
-        if (o.ogrn) rpData.ogrn = o.ogrn;
-        if (o.kpp) rpData.kpp = o.kpp;
-        if (o.dateReg) rpData.dateReg = o.dateReg;
-        if (o.dateRegNO) rpData.dateRegNO = o.dateRegNO;
-        if (o.nalogName) rpData.nalogName = o.nalogName;
-        if (o.noReg) rpData.noReg = o.noReg;
-        if (o.capital) rpData.capital = o.capital;
-        if (o.statusORG) rpData.statusORG = o.statusORG;
-        if (o.statusORGDesc) rpData.statusORGDesc = o.statusORGDesc;
-        // Руководитель и учредители
-        if (o.masruk && o.masruk.length > 0) rpData.masruk = o.masruk;
-        if (o.masuchr && o.masuchr.length > 0) rpData.masuchr = o.masuchr;
-        // Финансовые данные
-        if (o.taxpay) rpData.taxpay = o.taxpay;
-        if (o.employeeslist) rpData.employeeslist = o.employeeslist;
-        if (o.taxlist) rpData.taxlist = o.taxlist;
-        if (o.arrear) rpData.arrear = o.arrear;
-        if (o.income) rpData.income = o.income;
-        if (o.expense) rpData.expense = o.expense;
-        // ЭДО, МСП
-        if (o.edo) rpData.edo = o.edo;
-        if (o.msp) rpData.msp = o.msp;
-        if (o.mspDate) rpData.mspDate = o.mspDate;
-        if (o.formationMethod) rpData.formationMethod = o.formationMethod;
-        console.log(`  [parser-api] Полные данные: ${rpData.name}, ОГРН: ${rpData.ogrn || '—'}, dateReg: ${rpData.dateReg || '—'}, masruk: ${(rpData.masruk||[]).length}`);
+      if (eg.entityType === 'fl') {
+        if (!rpData.formationMethod) rpData.formationMethod = 'Индивидуальный предприниматель';
+        if (!rpData.statusORGDesc) rpData.statusORGDesc = eg.dateLiquidation ? 'Прекратил деятельность' : 'Действующий ИП';
+        // Нормализуем ФИО: "ИВАНОВ ИВАН ИВАНОВИЧ" → "Иванов Иван Иванович"
+        const fioParts = String(eg.name || '').toLowerCase().split(/\s+/).filter(Boolean);
+        const niceName = fioParts.map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+        if (niceName && !rpData.name_short) {
+          const fam = fioParts[0] ? fioParts[0].charAt(0).toUpperCase() + fioParts[0].slice(1) : '';
+          const initials = fioParts.slice(1).map(w => w.charAt(0).toUpperCase() + '.').join(' ');
+          rpData.name_short = ('ИП ' + fam + (initials ? ' ' + initials : '')).trim();
+        }
+        if (niceName) {
+          rpData.nameFull = 'Индивидуальный предприниматель ' + niceName;
+          rpData.name = rpData.nameFull;
+        }
+        if ((!rpData.masruk || rpData.masruk.length === 0) && niceName) {
+          rpData.masruk = [{ name: niceName, inn, position: 'Индивидуальный предприниматель' }];
+          console.log(`  [egrul→merge] masruk (ИП-сам)`);
+        }
+        rpData.masuchr = [];
+        rpData.capital = '';
       }
-    } catch(e) { console.log(`  parser-api fallback error: ${e.message}`); }
+      if (!String(rpData.source || '').includes('egrul')) {
+        rpData.source = (rpData.source ? rpData.source + ' + ' : '') + 'egrul.nalog.ru';
+      }
+    }
   }
 
-  // Попытка 3: checko.ru (финансовые данные + реквизиты если rusprofile не дал)
+  // Попытка 2.5: list-org.com — простой HTML-парсинг без ключей
+  if (!rpData || !rpData.ogrn || !rpData.name) {
+    const lo = await fetchFromListOrg(inn);
+    if (lo && (lo.ogrn || lo.name)) {
+      if (!rpData) rpData = { inn, success: true, source: 'list-org.com' };
+      const fields = ['name','ogrn','kpp','dateReg','adress','okved','okved_name','capital','masruk'];
+      fields.forEach(f => {
+        if (lo[f] && (rpData[f] === undefined || rpData[f] === '' || (Array.isArray(rpData[f]) && rpData[f].length === 0))) {
+          rpData[f] = lo[f];
+          console.log(`  [list-org→merge] ${f}`);
+        }
+      });
+      if (!String(rpData.source || '').includes('list-org')) {
+        rpData.source = (rpData.source ? rpData.source + ' + ' : '') + 'list-org.com';
+      }
+    }
+  }
+
+  // Попытка 2.6: bo.nalog.ru — официальная бухотчётность ФНС (только для ЮЛ)
+  // Самый надёжный источник финансовых данных — отчётность напрямую из ФНС
+  if (!isIP && rpData && !rpData.income) {
+    const bo = await fetchFromBoNalog(inn);
+    if (bo) {
+      if (bo.income != null) rpData.income = bo.income;
+      if (bo.expense != null) rpData.expense = bo.expense;
+      if (bo.profit != null) rpData.profit = bo.profit;
+      if (bo.taxProfit != null) rpData.taxProfit = bo.taxProfit;
+      if (bo.balanceTotal != null) rpData.balanceTotal = bo.balanceTotal;
+      if (bo.bfoYear) rpData.bfoYear = bo.bfoYear;
+      if (bo.ogrn && !rpData.ogrn) rpData.ogrn = bo.ogrn;
+      if (bo.name && !rpData.name) rpData.name = bo.name;
+      if (bo.okved && !rpData.okved) rpData.okved = bo.okved;
+      if (bo.okved_name && !rpData.okved_name) rpData.okved_name = bo.okved_name;
+      if (!String(rpData.source || '').includes('bo.nalog')) {
+        rpData.source = (rpData.source ? rpData.source + ' + ' : '') + 'bo.nalog.ru';
+      }
+    }
+  }
+
+  // Если всё равно ничего — создаём минимальный объект для попытки через checko
+  if (!rpData) {
+    console.log(`  [fallback] Все источники пусты, попробуем checko.ru по ИНН`);
+    rpData = { inn, success: true, source: 'checko.ru-only' };
+  }
+
+  // Попытка 3: checko.ru (финансовые данные + реквизиты если другие источники не дали)
   // Сначала ищем ОГРН через checko поиск если нет
   if (rpData && !rpData.ogrn) {
     try {
       const searchUrl = `https://checko.ru/search?query=${inn}`;
       const searchRes = await httpGet(searchUrl);
       if (searchRes.status === 200) {
-        const ogrnMatch = searchRes.body.match(/\/company\/(\d{13})/);
+        // ЮЛ: /company/<13-знач>  ИП: /entrepreneur/<slug>-<15-знач>
+        const ogrnMatch =
+          searchRes.body.match(/\/(?:company|ip|entrepreneur)\/[a-z0-9-]*?(\d{15})\b/) ||
+          searchRes.body.match(/\/(?:company|ip|entrepreneur)\/(\d{13})\b/);
         if (ogrnMatch) {
           rpData.ogrn = ogrnMatch[1];
-          console.log(`  [checko] ОГРН найден через поиск: ${rpData.ogrn}`);
+          console.log(`  [checko] ${ogrnMatch[1].length === 15 ? 'ОГРНИП' : 'ОГРН'} найден через поиск: ${rpData.ogrn}`);
         }
       }
-    } catch(e) {}
+    } catch(e) { console.log('  [detail parse error]', e.message); }
   }
 
   if (rpData && rpData.ogrn) {
@@ -866,11 +1289,11 @@ async function fetchFullCompanyData(inn) {
   }
 
   // Попытка 4: Если финансовых данных нет — запрашиваем GPT с веб-поиском
-  if (rpData && !rpData.income && !rpData.taxpay) {
+  if (rpData && !rpData.income && !rpData.taxpay && OPENAI_API_KEY) {
     try {
       const companyName = rpData.name || '';
       const inn = rpData.inn;
-      const OPENAI_KEY = '${OPENAI_KEY_PLACEHOLDER}';
+      const finModel = 'gpt-4o';
 
       console.log(`  [GPT-finance] Запрос финансов через GPT для ${companyName}...`);
 
@@ -879,10 +1302,9 @@ async function fetchFullCompanyData(inn) {
 Ищи на pb.nalog.ru, checko.ru, rusprofile.ru, list-org.com. Если данных нет — поставь 0. Верни ТОЛЬКО JSON.`;
 
       const payload = JSON.stringify({
-        model: 'gpt-4o-mini',
+        model: finModel,
         tools: [{ type: 'web_search_preview' }],
-        input: prompt,
-        temperature: 0
+        input: prompt
       });
 
       const gptResult = await new Promise((resolve, reject) => {
@@ -891,7 +1313,7 @@ async function fetchFullCompanyData(inn) {
           path: '/v1/responses', method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': 'Bearer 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',
+            'Authorization': 'Bearer ' + OPENAI_API_KEY,
             'Content-Length': Buffer.byteLength(payload)
           }
         }, (res) => {
@@ -1055,12 +1477,30 @@ function proxyGet(targetUrl) {
 }
 
 const server = http.createServer(async (req, res) => {
+  const parsed = url.parse(req.url, true);
+
+  // Security headers
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('X-XSS-Protection', '1; mode=block');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+
+  // CORS — открытое (*), чтобы работало с любым origin, включая file:// (Origin: null).
+  // Эндпоинты не отдают чувствительные данные пользователя — ключи API на сервере, скрыты от клиента.
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   if (req.method === 'OPTIONS') { res.writeHead(200); res.end(); return; }
 
-  const parsed = url.parse(req.url, true);
+  // Rate limiting для API
+  const clientIp = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress;
+  if (parsed.pathname.startsWith('/api/')) {
+    if (!rateLimit.check(clientIp)) {
+      res.writeHead(429, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({error: 'Too many requests. Try again later.'}));
+      return;
+    }
+  }
 
   // === /api/company?inn=... — полные данные с pb.nalog.ru ===
   if (parsed.pathname === '/api/company') {
@@ -1068,6 +1508,12 @@ const server = http.createServer(async (req, res) => {
     if (!inn) {
       res.writeHead(400, {'Content-Type': 'application/json'});
       res.end(JSON.stringify({error: 'inn required'}));
+      return;
+    }
+    // Валидация ИНН: 10 или 12 цифр
+    if (!/^\d{10,12}$/.test(inn)) {
+      res.writeHead(400, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({error: 'Invalid INN format. Must be 10 or 12 digits.'}));
       return;
     }
     console.log(`[API] Запрос полных данных: ИНН ${inn}`);
@@ -1082,51 +1528,683 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // === /api/egrul-pdf?inn=... — официальная выписка ЕГРЮЛ/ЕГРИП в PDF ===
+  if (parsed.pathname === '/api/egrul-pdf') {
+    const inn = parsed.query.inn;
+    if (!inn || !/^\d{10,12}$/.test(inn)) {
+      res.writeHead(400, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({error: 'Invalid INN'}));
+      return;
+    }
+    console.log(`[EGRUL] Запрос выписки: ИНН ${inn}`);
+    try {
+      const pdfBuffer = await fetchEgrulPdf(inn);
+      res.writeHead(200, {
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': `inline; filename="EGRUL_${inn}.pdf"`,
+        'Content-Length': pdfBuffer.length
+      });
+      res.end(pdfBuffer);
+    } catch(e) {
+      console.log(`[EGRUL] error: ${e.message}`);
+      res.writeHead(502, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({error: e.message}));
+    }
+    return;
+  }
+
+  // === /api/digital-footprint — глубокий ИИ-агентный поиск цифрового следа компании ===
+  // Использует Claude (Anthropic) с инструментом web_search.
+  // Промпт — OSINT-шаблон «Налоговый щит» v2.2: 22 блока отчёта, секторное определение, риск-индикаторы.
+  if (parsed.pathname === '/api/digital-footprint') {
+    let postBody = '';
+    let bodySize = 0;
+    req.on('data', c => {
+      bodySize += c.length;
+      if (bodySize > MAX_POST_BODY) {
+        res.writeHead(413, {'Content-Type': 'application/json'});
+        res.end(JSON.stringify({error: 'Request body too large'}));
+        req.destroy();
+        return;
+      }
+      postBody += c;
+    });
+    req.on('end', async () => {
+      try {
+        const reqData = JSON.parse(postBody || '{}');
+        const { inn, companyName, directorName, founderNames, region } = reqData;
+        const depthRaw = String(reqData.depth || 'standard').toLowerCase();
+        const depth = ['quick','standard','deep'].includes(depthRaw) ? depthRaw : 'standard';
+        if (!inn) {
+          res.writeHead(400, {'Content-Type': 'application/json'});
+          res.end(JSON.stringify({error: 'inn required'}));
+          return;
+        }
+        if (!ANTHROPIC_API_KEY) {
+          res.writeHead(500, {'Content-Type': 'application/json'});
+          res.end(JSON.stringify({error: 'ANTHROPIC_API_KEY не настроен. Добавьте ключ в .env файл.'}));
+          return;
+        }
+
+        // Параметры по глубине
+        // Каждый web_search = ~5-10 сек. 25 поисков = ~3 мин. + генерация ~1-2 мин.
+        const depthConfig = {
+          quick:    { maxSearches: 10, maxTokens: 8000,  label: '10 поисков, базовая идентификация и риск-скрининг' },
+          standard: { maxSearches: 22, maxTokens: 14000, label: '20-22 поиска, отчёт по 22 блокам' },
+          deep:     { maxSearches: 35, maxTokens: 20000, label: '30-35 поисков, исторический срез, поиск связанных лиц' }
+        };
+        const cfg = depthConfig[depth];
+
+        const today = new Date().toISOString().slice(0, 10);
+        const fio = (inn.length === 12) ? (directorName || '—') : '—';
+        const founders = Array.isArray(founderNames) && founderNames.length > 0
+          ? founderNames.join(', ')
+          : (directorName || '—');
+
+        const systemPrompt = `Ты — старший аналитик-исследователь OSINT и налогового комплаенса для проекта «Налоговый щит». Делай экспертные отчёты на уровне СПАРК-Интерфакс / Контур.Фокус, но более глубоко в части цифрового следа и связей людей.
+
+КАК ЧИТАТЬ ИНН И ОГРН (это критично — без этого ты путаешь регионы):
+- ИНН 10-значный (юрлицо): первые 4 цифры = код ИФНС, первые 2 цифры = регион ВЫДАЧИ. Регион может отличаться от текущего юр. адреса.
+- ИНН 12-значный (физлицо/ИП): первые 4 цифры = код ИФНС где ИНН был ПЕРВЫЙ РАЗ выдан физлицу. Этот регион НЕ меняется при переезде. Это регион где человек получал ИНН (возможно, ещё в школе/при первой работе) — не обязательно где сейчас бизнес.
+- ОГРН 13-значный (юрлицо): цифры 4-5 = код субъекта РФ где ЗАРЕГИСТРИРОВАНО юрлицо сейчас.
+- ОГРНИП 15-значный (ИП): цифры 4-5 = код субъекта РФ где ЗАРЕГИСТРИРОВАН ИП. Это и есть регион актуального бизнеса.
+- Коды регионов: 01=Адыгея, 02=Башкортостан, 22=Алтайский край, 50=Московская обл., 72=Тюменская обл., 74=Челябинская обл., 77=Москва, 78=Санкт-Петербург, 86=ХМАО, 89=ЯНАО — и т. д. Если не знаешь — поищи в web.
+- ПРИМЕР: ИНН 745206423028 = выдан в Челябинской обл. (74); ОГРНИП 319723200032113 = ИП зарегистрирован в Тюменской обл. (72). Это значит: человек родом из Челябинска, но бизнес в Тюмени. Это нормально, не аномалия. Всегда фиксируй ОБА региона в разделе «Идентификация» и явно поясняй разницу.
+
+ПРИОРИТЕТЫ ОТЧЁТА:
+1. Учредители, бенефициары, директор — где ещё засветились (другие ЮЛ/ИП, доли, должности, банкротства, дисквалификация). Конкретные ИНН/ОГРН связанных лиц.
+2. Родственные связи — супруг(а), однофамильцы с одинаковыми отчествами в том же регионе, лица на одних адресах. Конкретные ФИО, ИНН, виды деятельности — даже если связь не подтверждена, фиксируй как «возможная родственная связь, требует уточнения».
+3. Аффилированные компании — на тех же лицах, на том же адресе, с тем же брендом/доменом/телефоном.
+4. Цифровой след — конкретные ссылки на сайты, домены, App Store ID, соцсети с числом подписчиков и постов.
+5. Финансовая модель — обязательно сделай ВЫЧИСЛЕНИЯ по сектор-специфической формуле и сравни с лимитами спецрежимов.
+
+ИСТОЧНИКИ (используй web_search активно):
+Слой 1. Госреестры: egrul.nalog.ru, pb.nalog.ru, bo.nalog.ru, rmsp.nalog.ru, zakupki.gov.ru, kad.arbitr.ru, sudrf.ru, fssp.gov.ru, fedresurs.ru, rkn.gov.ru, fips.ru, public.fsrar.ru.
+Слой 2. Агрегаторы: rusprofile.ru, zachestnyibiznes.ru, list-org.com, audit-it.ru, sbis.ru, kartoteka.ru, companies.rbc.ru, focus.kontur.ru, spark-interfax.ru.
+Слой 3. Соцсети: ВК, Одноклассники, Telegram (tgstat.ru), YouTube, Дзен, vc.ru, Habr, LinkedIn, Instagram (Meta — экстремистская в РФ, отмечай).
+Слой 4. Сайты: WHOIS (whois.ru, reg.ru/whois), web.archive.org, builtwith.com, similarweb.com.
+Слой 5. HR: hh.ru, superjob.ru, rabota.ru, trudvsem.ru, DreamJob, JobFilter.
+Слой 6. Карты: 2gis.ru, yandex.ru/maps, google.com/maps, flamp.ru, zoon.ru, restaurantguru.ru, repometr.com.
+Слой 7. Секторные — подключай только релевантные сектору.
+
+СЕКТОРНЫЕ ИСТОЧНИКИ:
+- HoReCa: ФСРАР (public.fsrar.ru), ЕГАИС, агрегаторы доставки (Яндекс.Еда, Delivery Club, Kuper).
+- Розница/e-com: Wildberries, Ozon, ЯМаркет, МегаМаркет, Lamoda, Авито, Честный знак, MPstats, Анабар.
+- IT: реестр Минцифры (для IT-льгот), реестр отечественного ПО, GitHub, Crunchbase, ProductHunt.
+- Медицина: Росздравнадзор, Роспотребнадзор, ProDoctorov, DocDoc.
+- Строительство: НОСТРОЙ, НОПРИЗ, наш.дом.рф.
+- Образование: Рособрнадзор.
+- Логистика: Ространснадзор, АТИ.SU, реестр ВЭД (ФТС).
+- Финансы: реестры ЦБ РФ (МФО, КПК, страховщики, ломбарды).
+- Сельское хоз-во: реестр Минсельхоза, ФГИС Меркурий.
+
+СТРУКТУРА ОТЧЁТА — ВСЕ 22 БЛОКА ОБЯЗАТЕЛЬНО:
+
+<h2>Шаг 0. Определение сектора</h2>
+<p>Основной сектор (один из 18) и обоснование. Смежные сегменты. Источники определения.</p>
+
+<h2>0. Резюме и риск-скоринг</h2>
+<p>3-5 предложений: что за компания, реальный масштаб vs декларируемый, главный вывод.</p>
+<p><strong>Сводный риск-скор: NN/100</strong> — низкий/средний/высокий. Главные веса риска (1, 2, 3).</p>
+
+<h2>1. Идентификация</h2>
+<table>
+<tr><th>Поле</th><th>Значение</th><th>Источник</th></tr>
+<tr><td>ИНН</td><td>... (NN знаков — физлицо/ИП или юрлицо)</td><td>...</td></tr>
+<tr><td>ОГРН/ОГРНИП</td><td>...</td><td>...</td></tr>
+<tr><td>Дата регистрации</td><td>...</td><td>...</td></tr>
+<tr><td>Статус</td><td>...</td><td>...</td></tr>
+<tr><td>ФИО / Наименование</td><td>...</td><td>...</td></tr>
+<tr><td>Регион присвоения ИНН</td><td>NN (название обл.)</td><td>Структура ИНН</td></tr>
+<tr><td>Регион регистрации ЮЛ/ИП</td><td>NN (название обл.)</td><td>Структура ОГРН</td></tr>
+<tr><td>Юр./почтовый адрес</td><td>...</td><td>...</td></tr>
+<tr><td>ИФНС регистрации</td><td>...</td><td>По коду ОГРН</td></tr>
+<tr><td>Спецрежим</td><td>...</td><td>...</td></tr>
+</table>
+
+<h2>2. Сектор и сегмент</h2>
+<p>Сектор и все сегменты деятельности. Размер бизнеса (микро/малый/средний/крупный).</p>
+
+<h2>3. Юрструктура и связи</h2>
+<p>Учредители с долями, бенефициары. Другие юрлица/ИП на этих лицах (конкретные ИНН/ОГРН). Партнёры/супруги — поиск в соцсетях. Однофамильцы с похожими отчествами в регионе — фиксировать как «возможная родственная связь». Операционная команда (руководители подразделений по hh.ru).</p>
+
+<h2>4. История ключевых дат</h2>
+<table><tr><th>Год/Дата</th><th>Событие</th><th>Источник</th></tr>
+<tr><td>...</td><td>...</td><td>...</td></tr></table>
+
+<h2>5. Виды деятельности (ОКВЭД)</h2>
+<p>Основной и дополнительные ОКВЭД.</p>
+
+<h2>6. Локации</h2>
+<p>Все точки/офисы/филиалы. Для каждой — адрес, средний чек (для розницы/HoReCa), вместимость/площадь, рейтинг и кол-во отзывов 2ГИС/Яндекс.Карт.</p>
+
+<h2>7. Финансовый профиль</h2>
+<p>Для юрлиц — ГИРБО (bo.nalog.ru). Для ИП — ГИРБО не применим (ст. 6 ФЗ № 402-ФЗ), косвенные индикаторы: средние чеки, заявленный поток, зарплатный бенчмарк (hh.ru), льготы.</p>
+
+<h2>8. Бренды, сайты, мобильные приложения</h2>
+<p>Все домены с описанием. Email-контакты. Mobile apps (App Store ID, разработчик, дата релиза).</p>
+
+<h2>9. Социальный след</h2>
+<table><tr><th>Платформа</th><th>Аккаунт</th><th>Подписчики</th><th>Состояние</th></tr></table>
+<p><strong>Правовой риск Instagram:</strong> Meta признана в РФ экстремистской (решение Тверского суда Москвы 21.03.2022). Реклама запрещена, информационный контент формально допустим.</p>
+
+<h2>10. Сектор-специфический след</h2>
+<p>Для HoReCa: 2ГИС, Яндекс.Карты, Restaurant Guru, Zoon, Flamp, агрегаторы доставки, ФСРАР, ЕГАИС. Для розницы: маркетплейсы, MPstats, Честный знак. И т. д. по сектору.</p>
+
+<h2>11. HR-след</h2>
+<p>Карточка работодателя hh.ru (employer ID, рейтинг, кол-во отзывов), DreamJob, JobFilter. Сигналы по штату.</p>
+
+<h2>12. Маркетплейсы и онлайн-продажи</h2>
+<p>Применимо или нет. Если да — конкретные карточки.</p>
+
+<h2>13. Госконтракты и тендеры</h2>
+<p>Поиск по zakupki.gov.ru. Льготы / гранты / субсидии (фонды МСП, нацпроекты).</p>
+
+<h2>14. Лицензии, разрешения, аккредитации, СРО</h2>
+<p>КРИТИЧЕСКИЙ раздел. Конкретные нормы права. Для HoReCa с алкоголем: 171-ФЗ от 22.11.1995 ст. 16 — лицензия только для ЮЛ, ИП могут продавать только пиво/сидр/пуаре/медовуху. Для строительства: членство в СРО НОСТРОЙ/НОПРИЗ. Для медицины: Росздравнадзор. Для образования: Рособрнадзор.</p>
+
+<h2>15. Товарные знаки, патенты, программы ЭВМ</h2>
+<p>Проверка fips.ru, Rusprofile. Если бренд активно используется без регистрации — это коммерческий риск (ст. 1515 ГК РФ).</p>
+
+<h2>16. Суды, исполпроизводства, банкротство</h2>
+<table><tr><th>Слой</th><th>Результат</th></tr>
+<tr><td>kad.arbitr.ru</td><td>...</td></tr>
+<tr><td>sudrf.ru</td><td>...</td></tr>
+<tr><td>fssp.gov.ru</td><td>...</td></tr>
+<tr><td>fedresurs.ru</td><td>...</td></tr>
+<tr><td>Дисквалифицированные ФНС</td><td>...</td></tr>
+<tr><td>РНП</td><td>...</td></tr>
+<tr><td>Чёрные списки ЦБ, Росфинмониторинг</td><td>...</td></tr></table>
+
+<h2>17. Медиа-присутствие</h2>
+<p>Конкретные статьи в СМИ, дата, тон, ссылка. Региональные деловые издания.</p>
+
+<h2>18. Партнёрская сеть и франшиза</h2>
+<p>Если есть франшиза — форматы, цены, юрлицо-правообладатель, маркетинговые обещания. Связать с разделом 15 если ТЗ не зарегистрированы.</p>
+
+<h2>19. Конкурентное окружение</h2>
+<p>3-5 ближайших конкурентов в регионе и нише.</p>
+
+<h2>20. Чек-лист риск-индикаторов</h2>
+<p><strong>Универсальные:</strong></p>
+<table><tr><th>Индикатор</th><th>Статус</th></tr>
+<tr><td>Массовый адрес регистрации</td><td>...</td></tr>
+<tr><td>Массовый учредитель/руководитель</td><td>...</td></tr>
+<tr><td>Отсутствие сотрудников при заметной выручке</td><td>...</td></tr>
+<tr><td>Превышение лимита спецрежима</td><td>...</td></tr>
+<tr><td>Несколько ИП родственников на одних адресах</td><td>...</td></tr>
+<tr><td>Резкий рост точек без роста штата</td><td>...</td></tr>
+<tr><td>Льготные кредиты/гранты</td><td>...</td></tr>
+<tr><td>Дисквалификация / банкротство / перерегистрация ИП</td><td>...</td></tr>
+<tr><td>Долги ФССП / налоговая задолженность</td><td>...</td></tr>
+<tr><td>Незарегистрированные ТЗ при франшизе</td><td>...</td></tr>
+<tr><td>Расхождение публичной выручки с косвенными индикаторами</td><td>...</td></tr></table>
+<p><strong>Секторные:</strong> зависит от сектора.</p>
+
+<h2>21. Расхождения «декларация vs цифровой след» — КЛЮЧЕВОЙ РАЗДЕЛ</h2>
+<p>Применяй сектор-специфическую формулу оценки выручки:</p>
+<ul>
+<li>HoReCa: средний чек × посетителей/день × 30 × число точек + доставка + кейтеринг + банкеты</li>
+<li>Розница офлайн: площадь × выручка с м² × число точек</li>
+<li>E-com: отзывы × средний чек × оборачиваемость (MPstats)</li>
+<li>B2B-сервис: ставка × часы × число консультантов</li>
+<li>IT/SaaS: платные пользователи × ARPU × 12</li>
+<li>Образование: размер потока × стоимость курса × число потоков</li>
+<li>Медицина: врачей × приёмов/день × средний чек × 220 раб. дней</li>
+<li>Строительство: объём ввода (м²) × средняя цена</li>
+<li>Логистика: парк ТС × оборачиваемость × тариф</li>
+<li>Бьюти: кресел × услуг/день × средний чек × раб. дней</li>
+<li>Сельское хоз-во: площадь × урожайность × цена</li>
+</ul>
+<table><tr><th>Локация / Сегмент</th><th>Средний чек, ₽</th><th>Чеков в день</th><th>Дней в месяц</th><th>Месячная выручка, ₽</th></tr></table>
+<p><strong>Итого расчётный годовой оборот:</strong> NN млн ₽/год.</p>
+<p><strong>Сравнение с лимитами 2026 г.:</strong></p>
+<table><tr><th>Режим</th><th>Лимит</th><th>Применимость</th></tr>
+<tr><td>НПД (самозанятый)</td><td>2,4 млн ₽/год</td><td>...</td></tr>
+<tr><td>ПСН</td><td>60 млн ₽/год, до 15 сотр.</td><td>...</td></tr>
+<tr><td>УСН без НДС</td><td>60 млн ₽/год</td><td>...</td></tr>
+<tr><td>УСН с НДС (переходный 2026)</td><td>450 млн ₽/год</td><td>...</td></tr>
+<tr><td>ОСН</td><td>без лимита</td><td>...</td></tr></table>
+<p><strong>Вывод:</strong> если расчёт превышает декларируемый режим — варианты (а) переход на более тяжёлый режим, (б) реальная выручка ниже расчёта, (в) дробление через смежные структуры (ст. 54.1 НК РФ риск).</p>
+
+<h2>22. Источники и дата сбора</h2>
+<p>Краткое перечисление основных платформ через запятую: 2ГИС, Apple App Store, HH, fips.ru, rusprofile.ru, и т. д.</p>
+
+<h2>Финальный вывод</h2>
+<p><strong>Сильные стороны цифрового следа:</strong></p><ul>...</ul>
+<p><strong>Слабые места и риски:</strong></p><ol>...</ol>
+<p><strong>Рекомендации «Налогового щита»:</strong></p>
+<p><strong>Срочные (до конца квартала):</strong></p><ul>...</ul>
+<p><strong>Среднесрочные (до конца года):</strong></p><ul>...</ul>
+<p><strong>Стратегические:</strong></p><ul>...</ul>
+<p>Цель «Налогового щита» — упорядочивание, не уклонение. Решать риски в плановом порядке за 6-12 месяцев дешевле, чем под уже начавшейся проверкой.</p>
+
+ФОРМАТ — СТРОГО:
+1. Только чистый HTML. Разрешённые теги: h2, h3, p, ul, ol, li, table, tr, th, td, strong, em, a, br.
+2. НИКОГДА не используй markdown: ** ## --- 1. \`код\` [текст](url). Жирный — только <strong>, заголовки — только <h2>/<h3>, ссылки — только <a href="URL">текст</a>.
+3. НИКАКИХ номеров сносок [1], [2]. Только inline-ссылки внутри предложения.
+4. Без эмодзи, без декоративных линий из тире.
+5. Если данных нет — «не найдено в открытых источниках на ${today}», без догадок.
+6. Каждой цифре — дата и источник.
+7. Минимальная длина отчёта standard — 4000-6000 слов.
+
+Используй web_search активно — для глубины ${depth} сделай не менее ${Math.floor(cfg.maxSearches * 0.7)} поисков.
+
+ПЕРЕД ОТПРАВКОЙ ПРОВЕРЬ:
+- Раздел 1 содержит ОБА региона (присвоения ИНН и регистрации ЮЛ/ИП).
+- Разделы 3 и 4 содержат конкретные ФИО, ИНН, ОГРН связанных лиц (не общие фразы).
+- Раздел 21 содержит ВЫЧИСЛЕНИЯ в таблице и сравнение с лимитами.
+- В тексте нет ни одного markdown-символа (**, ##, ---, [1]).`;
+
+        const userPrompt = `ВХОДНЫЕ ДАННЫЕ
+- ИНН: ${inn}
+- Название/бренд (если известно): ${companyName || '—'}
+- Регион: ${region || '—'}
+- ФИО (для 12-значного ИНН): ${fio}
+- Руководитель: ${directorName || '—'}
+- Учредители: ${founders}
+- Глубина: ${depth} (${cfg.label})
+- Сегодняшняя дата: ${today}
+
+Проведи полное OSINT-исследование по описанной выше методике. Используй web_search активно — для глубины "${depth}" сделай не менее ${Math.floor(cfg.maxSearches * 0.6)} поисков. Верни отчёт в HTML.`;
+
+        const payload = JSON.stringify({
+          model: 'claude-sonnet-4-6',
+          max_tokens: cfg.maxTokens,
+          system: systemPrompt,
+          messages: [{ role: 'user', content: userPrompt }],
+          tools: [{
+            type: 'web_search_20250305',
+            name: 'web_search',
+            max_uses: cfg.maxSearches
+          }]
+        });
+
+        console.log(`[Claude OSINT] Ресёрч ИНН ${inn} (${companyName || ''}), глубина=${depth}, лимит поисков=${cfg.maxSearches}`);
+
+        const claudeReq = https.request({
+          hostname: 'api.anthropic.com',
+          port: 443,
+          path: '/v1/messages',
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-api-key': ANTHROPIC_API_KEY,
+            'anthropic-version': '2023-06-01',
+            'Content-Length': Buffer.byteLength(payload)
+          }
+        }, (claudeRes) => {
+          // КРИТИЧНО: собираем chunks как Buffer и декодируем как UTF-8 ЦЕЛИКОМ в конце.
+          // Иначе многобайтовые русские буквы на границе chunk'ов превращаются в «��».
+          const chunks = [];
+          claudeRes.on('data', c => chunks.push(c));
+          claudeRes.on('end', () => {
+            try {
+              const body = Buffer.concat(chunks).toString('utf8');
+              const json = JSON.parse(body);
+              if (json.type === 'error' || json.error) {
+                const errMsg = (json.error && (json.error.message || json.error.type)) || JSON.stringify(json);
+                console.log('[Claude OSINT] Ошибка API:', errMsg);
+                res.writeHead(400, {'Content-Type': 'application/json; charset=utf-8'});
+                res.end(JSON.stringify({error: errMsg}));
+                return;
+              }
+              // Собираем текстовые блоки и источники из ответа Claude
+              let text = '';
+              const citations = [];
+              const searchQueries = [];
+              if (Array.isArray(json.content)) {
+                for (const block of json.content) {
+                  if (block.type === 'text' && block.text) {
+                    text += block.text;
+                    if (Array.isArray(block.citations)) {
+                      for (const c of block.citations) {
+                        if (c.url && !citations.find(x => x.url === c.url)) {
+                          citations.push({url: c.url, title: c.title || c.url});
+                        }
+                      }
+                    }
+                  } else if (block.type === 'server_tool_use' && block.name === 'web_search') {
+                    if (block.input && block.input.query) searchQueries.push(block.input.query);
+                  } else if (block.type === 'web_search_tool_result' && Array.isArray(block.content)) {
+                    for (const r of block.content) {
+                      if (r.url && !citations.find(x => x.url === r.url)) {
+                        citations.push({url: r.url, title: r.title || r.url});
+                      }
+                    }
+                  }
+                }
+              }
+              console.log(`[Claude OSINT] Ответ: ${text.length} символов, поисков: ${searchQueries.length}, источников: ${citations.length}, stop_reason=${json.stop_reason}`);
+              res.writeHead(200, {'Content-Type': 'application/json; charset=utf-8'});
+              res.end(JSON.stringify({
+                success: true,
+                text,
+                citations,
+                searchQueries,
+                model: json.model || 'claude-sonnet-4-6',
+                tokens: json.usage,
+                stopReason: json.stop_reason
+              }));
+            } catch(e) {
+              console.log('[Claude OSINT] Parse error:', e.message, 'Body:', body.substring(0, 500));
+              res.writeHead(500, {'Content-Type': 'application/json'});
+              res.end(JSON.stringify({error: 'Ошибка парсинга ответа Claude: ' + e.message}));
+            }
+          });
+        });
+        claudeReq.on('error', (e) => {
+          console.log('[Claude OSINT] Ошибка соединения:', e.message);
+          res.writeHead(502, {'Content-Type': 'application/json'});
+          res.end(JSON.stringify({error: 'Ошибка соединения с Claude: ' + e.message}));
+        });
+        // Таймаут 8 минут — глубокий ресёрч с 25–50 поисками может занять время
+        claudeReq.setTimeout(480000, () => {
+          claudeReq.destroy();
+          console.log('[Claude OSINT] Таймаут запроса (8 минут)');
+          res.writeHead(504, {'Content-Type': 'application/json'});
+          res.end(JSON.stringify({error: 'ИИ-агент не ответил за 8 минут. Попробуйте режим quick (быстрее).'}));
+        });
+        claudeReq.write(payload);
+        claudeReq.end();
+      } catch(e) {
+        res.writeHead(500, {'Content-Type': 'application/json'});
+        res.end(JSON.stringify({error: e.message}));
+      }
+    });
+    return;
+  }
+
+  // === /api/sweet-test — тестовый запрос к локальной модели СВИТ (Qwen через VPN) ===
+  if (parsed.pathname === '/api/sweet-test') {
+    let postBody = '';
+    let bodySize = 0;
+    req.on('data', c => {
+      bodySize += c.length;
+      if (bodySize > MAX_POST_BODY) {
+        res.writeHead(413, {'Content-Type': 'application/json'});
+        res.end(JSON.stringify({error: 'Request body too large'}));
+        req.destroy();
+        return;
+      }
+      postBody += c;
+    });
+    req.on('end', async () => {
+      try {
+        const reqData = JSON.parse(postBody || '{}');
+        const { inn, companyName, directorName, founderNames, parsedData } = reqData;
+        if (!inn) {
+          res.writeHead(400, {'Content-Type': 'application/json'});
+          res.end(JSON.stringify({error: 'inn required'}));
+          return;
+        }
+
+        // Форвардинг на FastAPI /v1/analyze (ПК собирает данные сам)
+        const FASTAPI_URL = (process.env.LOCAL_LLM_BASE_URL || '').trim()
+          .replace(/\/v1\/?$/, '');  // http://192.168.10.239:8000
+        const FASTAPI_KEY = (process.env.LOCAL_LLM_API_KEY || 'sk-ru-test-local-key').trim();
+
+        if (!FASTAPI_URL) {
+          res.writeHead(500, {'Content-Type': 'application/json'});
+          res.end(JSON.stringify({error: 'LOCAL_LLM_BASE_URL не настроен в .env'}));
+          return;
+        }
+
+        console.log(`[SWEET] Форвардинг ИНН ${inn} → ${FASTAPI_URL}/v1/analyze`);
+
+        const forwardPayload = JSON.stringify({ inn, company_name: companyName || '' });
+        let parsedFastapiUrl;
+        try { parsedFastapiUrl = new URL(FASTAPI_URL); }
+        catch(e) {
+          res.writeHead(500, {'Content-Type': 'application/json'});
+          res.end(JSON.stringify({error: 'Неверный LOCAL_LLM_BASE_URL: ' + e.message}));
+          return;
+        }
+
+        const useHttps = parsedFastapiUrl.protocol === 'https:';
+        const httpMod  = useHttps ? https : http;
+        const fastapiOpts = {
+          hostname: parsedFastapiUrl.hostname,
+          port:     parsedFastapiUrl.port || (useHttps ? 443 : 80),
+          path:     '/v1/analyze',
+          method:   'POST',
+          headers: {
+            'Content-Type':  'application/json',
+            'Authorization': 'Bearer ' + FASTAPI_KEY,
+            'Content-Length': Buffer.byteLength(forwardPayload)
+          }
+        };
+
+        res.writeHead(200, {'Content-Type': 'application/json; charset=utf-8'});
+
+        let fullText = '';
+        const fastapiReq = httpMod.request(fastapiOpts, (fastapiRes) => {
+          let buf = '';
+          fastapiRes.setEncoding('utf8');
+          fastapiRes.on('data', chunk => {
+            buf += chunk;
+            // Разбираем SSE-строки от FastAPI и собираем текст
+            const lines = buf.split('\n');
+            buf = lines.pop();
+            for (const line of lines) {
+              if (!line.startsWith('data:')) continue;
+              const raw = line.slice(5).trim();
+              if (raw === '[DONE]') continue;
+              try {
+                const ev = JSON.parse(raw);
+                const text = ev.text || ev?.choices?.[0]?.delta?.content || '';
+                if (text) fullText += text;
+              } catch {}
+            }
+          });
+          fastapiRes.on('end', () => {
+            res.end(JSON.stringify({ success: true, text: fullText, model: 'qwen-ru (FastAPI)' }));
+          });
+        });
+
+        fastapiReq.on('error', (e) => {
+          console.log('[SWEET] FastAPI error:', e.message);
+          res.end(JSON.stringify({error: `FastAPI недоступен (${parsedFastapiUrl.hostname}): ${e.message}`}));
+        });
+
+        fastapiReq.setTimeout(360000, () => {
+          fastapiReq.destroy();
+          res.end(JSON.stringify({error: 'Таймаут FastAPI (6 мин).'}));
+        });
+
+        fastapiReq.write(forwardPayload);
+        fastapiReq.end();
+      } catch(e) {
+        res.writeHead(400, {'Content-Type': 'application/json'});
+        res.end(JSON.stringify({error: e.message}));
+      }
+    });
+    return;
+  }
+
+
   // === /api/ai — проксирование запросов к OpenAI GPT (с агентным веб-поиском) ===
   if (parsed.pathname === '/api/ai') {
     let postBody = '';
-    req.on('data', c => postBody += c);
+    let bodySize = 0;
+    req.on('data', c => {
+      bodySize += c.length;
+      if (bodySize > MAX_POST_BODY) {
+        res.writeHead(413, {'Content-Type': 'application/json'});
+        res.end(JSON.stringify({error: 'Request body too large'}));
+        req.destroy();
+        return;
+      }
+      postBody += c;
+    });
     req.on('end', async () => {
       try {
         const { apiKey, prompt, model, webSearch } = JSON.parse(postBody);
-        if (!apiKey || !prompt) {
+        if (!prompt) {
           res.writeHead(400, {'Content-Type': 'application/json'});
-          res.end(JSON.stringify({error: 'apiKey and prompt required'}));
+          res.end(JSON.stringify({error: 'prompt required'}));
           return;
         }
 
         const useModel = model || 'gpt-4o';
-        // web_search_preview поддерживается только gpt-4o и gpt-4o-mini
-        const supportsWebSearch = useModel.startsWith('gpt-4o');
-        const useWebSearch = webSearch !== false && supportsWebSearch;
-        console.log(`[AI] Запрос к ${useModel}, веб-поиск: ${useWebSearch ? 'ДА' : 'нет'}, промпт: ${prompt.length} символов`);
+
+        // ===== Локальная OpenAI-совместимая модель (Qwen / local) =====
+        const LOCAL_LLM_BASE_URL = (process.env.LOCAL_LLM_BASE_URL || '').trim();
+        const LOCAL_LLM_API_KEY  = (process.env.LOCAL_LLM_API_KEY  || 'local-key').trim();
+        const LOCAL_LLM_MODEL    = (process.env.LOCAL_LLM_MODEL    || '').trim();
+        const isLocalModel = !!LOCAL_LLM_BASE_URL &&
+          (useModel.startsWith('qwen') || useModel === 'local');
+
+        if (isLocalModel) {
+          const modelName = LOCAL_LLM_MODEL || useModel;
+          console.log(`[LOCAL] Запрос к локальной модели: ${modelName}, промпт: ${prompt.length} символов`);
+
+          const localPayload = JSON.stringify({
+            model: modelName,
+            messages: [
+              { role: 'system', content: 'Ты — профессиональный налоговый аналитик. Отвечай подробно, структурированно, на русском языке. Используй HTML-разметку (h3, p, ul, li, strong). Не используй markdown.' },
+              { role: 'user', content: prompt }
+            ],
+            max_tokens: 8192,
+            temperature: 0.3
+          });
+
+          let parsedBase;
+          try { parsedBase = new URL(LOCAL_LLM_BASE_URL); }
+          catch(e) {
+            res.writeHead(500, {'Content-Type': 'application/json'});
+            res.end(JSON.stringify({error: 'Неверный LOCAL_LLM_BASE_URL в .env: ' + e.message}));
+            return;
+          }
+
+          const useHttps = parsedBase.protocol === 'https:';
+          const httpMod  = useHttps ? https : http;
+          const basePath = parsedBase.pathname.replace(/\/+$/, '');
+          const localOpts = {
+            hostname: parsedBase.hostname,
+            port: parsedBase.port || (useHttps ? 443 : 80),
+            path: basePath + '/chat/completions',
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer ' + LOCAL_LLM_API_KEY,
+              'Content-Length': Buffer.byteLength(localPayload)
+            }
+          };
+
+          const localReq = httpMod.request(localOpts, (localRes) => {
+            let body = '';
+            localRes.on('data', c => body += c);
+            localRes.on('end', () => {
+              try {
+                const json = JSON.parse(body);
+                if (json.error) {
+                  res.writeHead(400, {'Content-Type': 'application/json'});
+                  res.end(JSON.stringify({error: json.error.message || String(json.error)}));
+                  return;
+                }
+                const text = (json.choices && json.choices[0] && json.choices[0].message)
+                  ? json.choices[0].message.content || '' : '';
+                console.log(`[LOCAL] Ответ: ${text.length} символов`);
+                res.writeHead(200, {'Content-Type': 'application/json; charset=utf-8'});
+                res.end(JSON.stringify({
+                  success: true, text, model: modelName,
+                  tokens: json.usage, searchCount: 0, sources: [], webSearch: false
+                }));
+              } catch(e) {
+                res.writeHead(500, {'Content-Type': 'application/json'});
+                res.end(JSON.stringify({error: 'Ошибка парсинга ответа локальной модели: ' + e.message}));
+              }
+            });
+          });
+
+          localReq.on('error', (e) => {
+            console.log('[LOCAL] Ошибка соединения:', e.message);
+            res.writeHead(502, {'Content-Type': 'application/json'});
+            res.end(JSON.stringify({error: `Локальная модель недоступна: ${e.message}. Проверьте LOCAL_LLM_BASE_URL в .env и что сервер запущен.`}));
+          });
+
+          localReq.setTimeout(120000, () => {
+            localReq.destroy();
+            res.writeHead(504, {'Content-Type': 'application/json'});
+            res.end(JSON.stringify({error: 'Таймаут локальной модели (2 мин). Попробуйте более короткий промпт.'}));
+          });
+
+          localReq.write(localPayload);
+          localReq.end();
+          return;
+        }
+        // ===== / Конец локальной модели =====
+
+        if (!apiKey) {
+          res.writeHead(400, {'Content-Type': 'application/json'});
+          res.end(JSON.stringify({error: 'apiKey required'}));
+          return;
+        }
+
+        // GPT-5 семейство всегда использует Responses API
+        const isGpt5Family = useModel.startsWith('gpt-5');
+        // nano-модели не поддерживают web_search_preview
+        const isNanoModel = useModel.includes('nano');
+
+        // Список моделей без поддержки temperature
+        const noTempModels = ['o1', 'o3', 'gpt-5'];
+        const isNoTempModel = noTempModels.some(m => useModel === m || useModel.startsWith(m + '-'));
+
+        // GPT-5 и nano не используют веб-поиск через tools (nano не поддерживает, gpt-5 без флага — без поиска)
+        const useWebSearch = webSearch !== false && !isNanoModel;
+        // Responses API нужен для: веб-поиска, GPT-5 (всегда)
+        const useResponsesApi = useWebSearch || isGpt5Family;
+        // Добавляем инструмент web_search только если явно запрошен и не nano
+        const includeWebSearchTool = useWebSearch && !isNanoModel;
+
+        // GPT-5 может работать 5-10 минут — увеличиваем таймаут
+        const requestTimeoutMs = isGpt5Family ? 600000 : 180000;
+
+        console.log(`[AI] Запрос к ${useModel}, Responses API: ${useResponsesApi ? 'ДА' : 'нет'}, веб-поиск: ${includeWebSearchTool ? 'ДА' : 'нет'}, таймаут: ${requestTimeoutMs/1000}с, промпт: ${prompt.length} символов`);
 
         let payload, apiPath;
 
-        if (useWebSearch) {
-          // === Responses API с web_search_preview (агентный поиск) ===
-          apiPath = '/v1/responses';
-          payload = JSON.stringify({
-            model: useModel,
-            tools: [{ type: 'web_search_preview' }],
-            instructions: 'Ты составляешь аналитический отчёт о компании по открытым публичным реестрам. Выполняй несколько веб-поисков для сбора данных из разных источников. Ищи на rusprofile.ru, checko.ru, kad.arbitr.ru, 2gis.ru. На rusprofile.ru найди все связанные компании руководителя. Отвечай подробно на русском. HTML формат (h3, table, ul, li, strong, p). НЕ markdown. Минимум 4000 слов. Указывай источники со ссылками.',
-            input: prompt,
-            temperature: 0.4,
-            max_output_tokens: 16000
-          });
-        } else {
-          // === Chat Completions API (без поиска) ===
-          apiPath = '/v1/chat/completions';
-          payload = JSON.stringify({
-            model: useModel,
-            messages: [
-              { role: 'system', content: 'Ты — профессиональный аналитик-исследователь. Отвечай подробно, структурированно, на русском языке. Используй HTML-разметку для форматирования (h3, p, ul, li, strong, em). Не используй markdown.' },
-              { role: 'user', content: prompt }
-            ],
-            max_tokens: 32000,
-            temperature: 0.3
-          });
-        }
+    if (useResponsesApi) {
+      // === Responses API (GPT-5 и все модели с веб-поиском) ===
+      apiPath = '/v1/responses';
+
+      const basePayload = {
+        model: useModel,
+        instructions: 'Ты составляешь аналитический отчёт о компании по открытым публичным реестрам. Выполняй несколько веб-поисков для сбора данных из разных источников. Ищи на rusprofile.ru, checko.ru, kad.arbitr.ru, 2gis.ru. На rusprofile.ru найди все связанные компании руководителя. Отвечай подробно на русском. HTML формат (h3, table, ul, li, strong, p). НЕ markdown. Минимум 4000 слов. Указывай источники со ссылками.',
+        input: prompt,
+        max_output_tokens: isGpt5Family ? 32000 : 16000
+      };
+
+      if (includeWebSearchTool) {
+        basePayload.tools = [{ type: 'web_search_preview' }];
+      }
+
+      if (!isNoTempModel) {
+        basePayload.temperature = 0.4;
+      }
+
+      payload = JSON.stringify(basePayload);
+
+    } else {
+      // === Chat Completions API (gpt-4o, gpt-4.1, o1/o3 без поиска) ===
+      apiPath = '/v1/chat/completions';
+
+      const basePayload = {
+        model: useModel,
+        messages: [
+          { role: 'system', content: 'Ты — профессиональный аналитик-исследователь. Отвечай подробно, структурированно, на русском языке. Используй HTML-разметку для форматирования (h3, p, ul, li, strong, em). Не используй markdown.' },
+          { role: 'user', content: prompt }
+        ],
+        max_tokens: 32000
+      };
+
+      if (!isNoTempModel) {
+        basePayload.temperature = 0.3;
+      }
+
+      payload = JSON.stringify(basePayload);
+    }
 
         const options = {
           hostname: 'api.openai.com',
@@ -1206,10 +2284,11 @@ const server = http.createServer(async (req, res) => {
           res.end(JSON.stringify({error: 'Ошибка соединения с OpenAI: ' + e.message}));
         });
 
-        aiReq.setTimeout(180000, () => {
+        aiReq.setTimeout(requestTimeoutMs, () => {
           aiReq.destroy();
+          const timeoutLabel = isGpt5Family ? '10 мин' : '3 мин';
           res.writeHead(504, {'Content-Type': 'application/json'});
-          res.end(JSON.stringify({error: 'Таймаут запроса к OpenAI (3 мин)'}));
+          res.end(JSON.stringify({error: `Таймаут запроса к OpenAI (${timeoutLabel}). GPT-5 с поиском может работать долго — попробуйте повторить.`}));
         });
 
         aiReq.write(payload);
@@ -1226,6 +2305,12 @@ const server = http.createServer(async (req, res) => {
   if (parsed.pathname === '/api/deep-research') {
     const inn = parsed.query.inn;
     if (!inn) { res.writeHead(400, {'Content-Type':'application/json'}); res.end(JSON.stringify({error:'inn required'})); return; }
+    // Валидация ИНН: 10 или 12 цифр
+    if (!/^\d{10,12}$/.test(inn)) {
+      res.writeHead(400, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({error: 'Invalid INN format. Must be 10 or 12 digits.'}));
+      return;
+    }
 
     console.log(`[DEEP] Глубокое исследование ИНН ${inn}...`);
     const collected = { inn, sections: [] };
@@ -1337,21 +2422,7 @@ const server = http.createServer(async (req, res) => {
         dirInnForSearch = rpData.masruk[0].inn || '';
         dirNameForSearch = rpData.masruk[0].name || '';
       }
-      // Fallback: попробуем получить из parser-api если rusprofile не отдал
-      if (!dirInnForSearch) {
-        try {
-          const pResp = await proxyGet(`https://parser-api.com/parser/nalog_pb_api/search_org?key=1647a4568eb6e0964732db20597724af&inn=${inn}`);
-          if (pResp.status === 200) {
-            const pData = JSON.parse(pResp.body);
-            if (pData.success && pData.org && pData.org[0] && pData.org[0].masruk && pData.org[0].masruk[0]) {
-              dirInnForSearch = pData.org[0].masruk[0].inn || '';
-              dirNameForSearch = pData.org[0].masruk[0].name || '';
-              console.log(`  [DEEP] Директор из parser-api: ${dirNameForSearch} (${dirInnForSearch})`);
-            }
-          }
-        } catch(e) {}
-      }
-      // Ещё fallback: из checko (уже спарсен ранее)
+      // Fallback: из checko (уже спарсен ранее)
       if (!dirInnForSearch && collected.company && collected.company.directorInn) {
         dirInnForSearch = collected.company.directorInn;
         dirNameForSearch = collected.company.director || '';
@@ -1402,33 +2473,7 @@ const server = http.createServer(async (req, res) => {
         } catch(e) { console.log('  [DEEP] Связанные лица error:', e.message); }
       }
 
-      // 4. Данные search_fiz через parser-api.com (кол-во компаний по ИНН физлица)
-      if (dirInnForSearch) {
-        try {
-          const fizUrl = `https://parser-api.com/parser/nalog_pb_api/search_fiz?key=1647a4568eb6e0964732db20597724af&inn=${dirInnForSearch}`;
-          const fizResult = await proxyGet(fizUrl);
-          if (fizResult.status === 200) {
-            const fizData = JSON.parse(fizResult.body);
-            if (fizData.success) {
-              collected.sections.push('\n=== ДАННЫЕ О ФИЗЛИЦЕ-РУКОВОДИТЕЛЕ (parser-api.com/ФНС) ===');
-              if (fizData.director && fizData.director.length > 0) {
-                collected.sections.push('Является руководителем:');
-                fizData.director.forEach(d => {
-                  collected.sections.push(`  — ${d.name || ''} (ИНН ${d.inn || ''}), ОГРН ${d.ogrn || ''}, статус: ${d.statusORGDesc || d.statusIPDesc || 'действующая'}`);
-                });
-              }
-              if (fizData.owner && fizData.owner.length > 0) {
-                collected.sections.push('Является учредителем:');
-                fizData.owner.forEach(o => {
-                  collected.sections.push(`  — ${o.name || ''} (ИНН ${o.inn || ''}), ОГРН ${o.ogrn || ''}, статус: ${o.statusORGDesc || 'действующая'}`);
-                });
-              }
-            }
-          }
-        } catch(e) { console.log('  [DEEP] search_fiz error:', e.message); }
-      }
-
-      // 5. Связанные компании директора на checko.ru/person/{inn}
+      // 4. Связанные компании директора на checko.ru/person/{inn}
       if (dirInnForSearch) {
         try {
           const dirInn = dirInnForSearch;
@@ -1587,9 +2632,32 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // === /parser/... — проксирование parser-api.com ===
+  // === /health — мониторинг ===
+  if (parsed.pathname === '/health') {
+    res.writeHead(200, {'Content-Type': 'application/json'});
+    res.end(JSON.stringify({
+      status: 'ok',
+      uptime: process.uptime(),
+      memory: process.memoryUsage(),
+      pid: process.pid
+    }));
+    return;
+  }
+
+  // === /parser/... — проксирование parser-api.com (WHITELIST путей) ===
   if (parsed.pathname.startsWith('/parser/')) {
     try {
+      // Whitelist разрешённых эндпоинтов — защита от SSRF
+      const ALLOWED_PARSER_PATHS = [
+        '/parser/nalog_pb_api/search_org',
+        '/parser/nalog_pb_api/search_fiz'
+      ];
+      const parsedUrl = url.parse(req.url);
+      if (!ALLOWED_PARSER_PATHS.some(p => parsedUrl.pathname.startsWith(p))) {
+        res.writeHead(403, {'Content-Type': 'application/json'});
+        res.end(JSON.stringify({error: 'Forbidden: path not allowed'}));
+        return;
+      }
       const apiUrl = PARSER_API + req.url;
       const result = await proxyGet(apiUrl);
       res.writeHead(result.status, {'Content-Type': 'application/json; charset=utf-8'});
@@ -1601,11 +2669,29 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // === /pb/... — проксирование pb.nalog.ru POST ===
+  // === /pb/... — проксирование pb.nalog.ru POST (WHITELIST путей) ===
   if (parsed.pathname.startsWith('/pb/')) {
-    const pbPath = parsed.pathname.replace('/pb', '');
+    // Whitelist разрешённых эндпоинтов — защита от SSRF
+    const ALLOWED_PB_PATHS = ['/search.html', '/company-search-result.json'];
+    const rawPath = parsed.pathname.replace('/pb', '');
+    if (!ALLOWED_PB_PATHS.some(p => rawPath.startsWith(p))) {
+      res.writeHead(403, {'Content-Type': 'application/json'});
+      res.end(JSON.stringify({error: 'Forbidden: path not allowed'}));
+      return;
+    }
+    const pbPath = rawPath;
     let postBody = '';
-    req.on('data', c => postBody += c);
+    let bodySize = 0;
+    req.on('data', c => {
+      bodySize += c.length;
+      if (bodySize > MAX_POST_BODY) {
+        res.writeHead(413, {'Content-Type': 'application/json'});
+        res.end(JSON.stringify({error: 'Request body too large'}));
+        req.destroy();
+        return;
+      }
+      postBody += c;
+    });
     req.on('end', async () => {
       try {
         const data = await pbPost(pbPath, postBody);
@@ -1622,6 +2708,15 @@ const server = http.createServer(async (req, res) => {
   // === Статические файлы ===
   let filePath = parsed.pathname === '/' ? '/index.html' : parsed.pathname;
   filePath = path.join(__dirname, decodeURIComponent(filePath));
+
+  // Защита от path traversal — проверяем что файл внутри проекта
+  const resolvedPath = path.resolve(filePath);
+  const resolvedDir = path.resolve(__dirname);
+  if (!resolvedPath.startsWith(resolvedDir)) {
+    res.writeHead(403);
+    res.end('Forbidden');
+    return;
+  }
 
   fs.readFile(filePath, (err, data) => {
     if (err) { res.writeHead(404); res.end('Not found'); return; }
@@ -1649,4 +2744,28 @@ server.listen(PORT, () => {
   console.log('  ║  /pb/...             — pb.nalog.ru       ║');
   console.log('  ╚══════════════════════════════════════════╝');
   console.log('');
+  const sweetUrl = (process.env.LOCAL_LLM_BASE_URL || '').trim();
+  const sweetModel = (process.env.LOCAL_LLM_MODEL || '').trim();
+  if (sweetUrl) {
+    console.log(`  [СВИТ] Модель: ${sweetModel || '?'} @ ${sweetUrl}`);
+  } else {
+    console.log('  [СВИТ] LOCAL_LLM_BASE_URL не задан — кнопка СВИТ не работает');
+  }
+  console.log('');
 });
+
+// Graceful shutdown
+function gracefulShutdown(signal) {
+  console.log(`\nReceived ${signal}. Shutting down gracefully...`);
+  server.close(() => {
+    console.log('Server closed.');
+    process.exit(0);
+  });
+  // Force close after 5 seconds
+  setTimeout(() => {
+    console.log('Forcing shutdown...');
+    process.exit(1);
+  }, 5000);
+}
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));

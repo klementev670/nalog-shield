@@ -291,25 +291,24 @@ class PBNalogScraper:
     def _try_direct_api(self, inn: str, is_ip: bool) -> Optional[dict]:
         """Попытка получить данные через прямые POST-запросы к API pb.nalog.ru."""
         try:
-            # Выполняем fetch прямо из браузера (чтобы использовать куки сессии)
-            if is_ip:
-                js_code = f"""
-                return await fetch('https://pb.nalog.ru/ip-search-result.json', {{
-                    method: 'POST',
-                    headers: {{'Content-Type': 'application/x-www-form-urlencoded'}},
-                    body: 'inn={inn}&sort=inn&order=asc&page=1&pageSize=10'
-                }}).then(r => r.json()).catch(() => null);
-                """
-            else:
-                js_code = f"""
-                return await fetch('https://pb.nalog.ru/company-search-result.json', {{
-                    method: 'POST',
-                    headers: {{'Content-Type': 'application/x-www-form-urlencoded'}},
-                    body: 'inn={inn}&sort=inn&order=asc&page=1&pageSize=10'
-                }}).then(r => r.json()).catch(() => null);
-                """
+            # Валидация ИНН перед использованием в JS — защита от XSS
+            if not inn or not inn.isdigit() or len(inn) not in (10, 12):
+                logger.warning(f"Невалидный ИНН для API запроса: {inn}")
+                return None
 
-            result = self.driver.execute_script(js_code)
+            api_url = "https://pb.nalog.ru/ip-search-result.json" if is_ip else "https://pb.nalog.ru/company-search-result.json"
+            body = f"inn={inn}&sort=inn&order=asc&page=1&pageSize=10"
+
+            # Безопасное выполнение: передаём данные через аргументы, НЕ через строку
+            js_code = """
+            return await fetch(arguments[0], {
+                method: 'POST',
+                headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+                body: arguments[1]
+            }).then(r => r.json()).catch(() => null);
+            """
+
+            result = self.driver.execute_script(js_code, api_url, body)
             if result and (result.get("rows") or result.get("items")):
                 logger.info("Данные получены через прямой API-запрос")
                 return {"source": "api", "type": "ip" if is_ip else "org", "data": result}
